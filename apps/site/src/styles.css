@@ -423,3 +423,12 @@ html.ld-lock, html.ld-lock body { overflow: hidden; }
 
 .hero-hud .live { color: var(--lime); }
 .hero-hud .live::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 10px var(--lime); vertical-align: 1px; }
+
+/* Original hero: dithered Julia-set canvas and scrambling headline. */
+.hero-canvas { position: absolute; inset: 0; z-index: 0; }
+.hero-canvas canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.hero h1 .word { display: inline-block; white-space: nowrap; }
+.hero h1 .ch { display: inline-block; }
+.hero h1 .ch.scrambling { font-family: var(--pixel); font-weight: 400; color: var(--grey); }
+/* Split headings start off to the side before they slide in: never let that widen the page. */
+html, body { overflow-x: clip; }

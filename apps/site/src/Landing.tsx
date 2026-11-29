@@ -1,11 +1,9 @@
-import { Suspense, lazy, useState } from 'react';
+import { useState } from 'react';
 import { Brand } from './components/Logo';
-import { ChainDemo, SpeedLines } from './components/FractalCanvas';
+import { ChainDemo, HeroFractal, Scramble } from './components/FractalCanvas';
 import { Loader, shouldPlayIntro } from './components/Loader';
 import { SplitText } from './components/SplitText';
 import { Functions } from './components/Functions';
-
-const Fractal3D = lazy(() => import('./components/Fractal3D'));
 
 const MARQUEE = ['shield', 'シールド', 'send', 'ソウキン', 'swap', 'スワップ', 'withdraw', 'ヒキダシ', 'link', 'リンク'];
 
@@ -18,10 +16,7 @@ export default function Landing() {
       {intro && !introDone && <Loader onDone={() => setIntroDone(true)} />}
 
       <div className="hero" data-ready={introDone}>
-        <SpeedLines fx={0.7} fy={0.45} count={90} />
-        <Suspense fallback={null}>
-          <Fractal3D start={introDone} />
-        </Suspense>
+        <HeroFractal />
         <div className="hero-vignette" />
         <header className="wrap nav">
           <Brand />
@@ -37,7 +32,7 @@ export default function Landing() {
         <span className="vertical-jp" aria-hidden="true">フラクタル</span>
         <div className="wrap hero-body">
           <p className="hero-kicker">private money on robinhood chain</p>
-          <SplitText as="h1" text="Hide in the pattern." play={introDone} />
+          {introDone ? <Scramble as="h1" text="Hide in the pattern." /> : <h1 style={{ visibility: 'hidden' }}>Hide in the pattern.</h1>}
           <p className="lede">
             Hold, send, trade, bridge and withdraw ETH and tokens from a private balance. The chain checks a zero-knowledge
             proof made in your browser, and never learns who paid whom.
@@ -47,7 +42,6 @@ export default function Landing() {
             <a className="btn ghost" href="/terminal">Open the terminal</a>
           </div>
         </div>
-        <span className="hanko" aria-hidden="true">秘</span>
         <aside className="hero-hud" aria-label="Vault status">
           <span className="t">システム ／ status</span>
           <div className="row"><span className="k">network</span><span>Robinhood Chain</span></div>
