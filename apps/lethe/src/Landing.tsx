@@ -125,7 +125,6 @@ const FAQ = [
   ['How do I bring HYPE in, or take it out?', 'In the app’s Bridge tab. In: your HyperEVM wallet sends HYPE through Elysium’s own bridge straight into a private note, usually in under a minute. Out: the vault sends HYPE to a HyperEVM address you pick, claimable there once the rollup confirms it, usually within a day or two. You can also simply shield HYPE you already hold on Elysium.'],
   ['What if I lose my device?', 'Connect the same wallet anywhere and sign again. Your keys are re-derived and your notes are found by scanning the chain.'],
   ['Can I prove a payment later?', 'Yes. Any payment can produce a receipt that proves that one transfer to a person you choose, without opening the rest of your history.'],
-  ['Is it audited?', 'Not yet. Lethe runs the same circuit and contracts as fractal, live in beta. Use small amounts until an audit is published.'],
 ];
 
 export default function Landing() {
