@@ -111,10 +111,40 @@ async function receipt(hash) {
     await new Promise((res) => setTimeout(res, 1500));
   }
 }
+// Before every transaction: the wallet must still be unlocked, on the account that started this deploy
+// (it becomes the vault admin), and on the right network. Wallets drop a site's permission when locked
+// or when another account is selected, and then refuse with code 4100.
+const same = (list) => (list || []).some((a) => a.toLowerCase() === account.toLowerCase());
+async function ensureReady() {
+  if (!same(await rpc('eth_accounts'))) {
+    const granted = await rpc('eth_requestAccounts');
+    if (!same(granted)) throw new Error(`Your wallet is on a different account. Switch it back to ${account} (the one that started this deploy and becomes the admin).`);
+  }
+  if (parseInt(await rpc('eth_chainId'), 16) !== NET.chainId) {
+    if (!TEST) await rpc('wallet_switchEthereumChain', [{ chainId: '0x' + NET.chainId.toString(16) }]);
+    if (parseInt(await rpc('eth_chainId'), 16) !== NET.chainId) throw new Error(`Switch your wallet to ${PRODUCT.chainName} (chain ${NET.chainId}).`);
+  }
+}
 async function send(tx) {
-  const hash = await rpc('eth_sendTransaction', [{ from: account, ...tx }]);
+  await ensureReady();
+  let hash;
+  try {
+    hash = await rpc('eth_sendTransaction', [{ from: account, ...tx }]);
+  } catch (e) {
+    if (e?.code !== 4100) throw e;
+    // Permission lapsed (wallet locked, or the site lost access to this account or network): ask once, retry once.
+    await rpc('eth_requestAccounts');
+    await ensureReady();
+    hash = await rpc('eth_sendTransaction', [{ from: account, ...tx }]);
+  }
   return receipt(hash);
 }
+const walletError = (e) => {
+  const code = e?.code ?? e?.cause?.code;
+  if (code === 4001) return 'You declined the request in your wallet.';
+  if (code === 4100) return `Your wallet did not allow this site to use ${account ?? "your account"} on ${PRODUCT.chainName}. Unlock the wallet, open its connected-sites settings for this page, allow this account and the ${PRODUCT.chainName} network, then press the button again.`;
+  return e?.message || String(e);
+};
 const hasCode = async (a) => (await rpc('eth_getCode', [a, 'latest'])) !== '0x';
 
 // Each step: id, label, run(state) → address (deploys) or true (calls).
@@ -222,7 +252,7 @@ $('connect').onclick = async () => {
     $('go').disabled = false;
     $('go').textContent = Object.keys(s).length ? 'Continue deploying' : `Deploy (${plan(account).length} wallet confirmations)`;
     say('', '');
-  } catch (e) { say('err', e.message || String(e)); }
+  } catch (e) { say('err', walletError(e)); }
 };
 
 $('go').onclick = async () => {
@@ -262,7 +292,7 @@ $('go').onclick = async () => {
     output(s, s.startBlock);
   } catch (e) {
     render(steps, s);
-    say('err', (e.message || String(e)) + ' Press the button again to continue from this step.');
+    say('err', walletError(e) + ' Press the button again to continue from this step: finished steps are kept.');
     $('go').disabled = false; $('go').textContent = 'Continue deploying';
   } finally { $('connect').disabled = false; }
 };
