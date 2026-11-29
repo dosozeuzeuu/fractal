@@ -25,6 +25,8 @@ import {
 import { privateKeyToAccount } from 'viem/accounts';
 import { foundry } from 'viem/chains';
 import {
+  LETHE,
+  setProtocol,
   CALL_GAS_EXIT,
   CALL_GAS_SWAP,
   ETH,
@@ -43,6 +45,9 @@ import {
   type GasSettings,
   type SubmitMode,
 } from '../src/index.js';
+
+// PROTOCOL=lethe runs the whole flow as Lethe (the vault must be deployed with PRODUCT_NAME=Lethe).
+if (process.env.PROTOCOL === 'lethe') setProtocol(LETHE);
 
 const RPC = process.env.RPC_URL ?? 'http://127.0.0.1:8545';
 const root = new URL('../../../', import.meta.url);

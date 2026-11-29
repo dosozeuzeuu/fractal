@@ -44,6 +44,7 @@ import { initPoseidon, h } from './poseidon.js';
 import type { ProverLike } from './prover.js';
 import { DEPTH, NoteTree } from './tree.js';
 import { bridgeOutInput, encodeBridgeOutRoute, type BridgeOutRoute } from './bridge.js';
+import { protocol } from './protocol.js';
 
 export const ETH: Address = zeroAddress;
 
@@ -788,7 +789,7 @@ export class PrivacyClient {
     const transaction = h(root, ...nullifiers, ...commitments, tokenF, exitAmount, swapAmount, swapOutStub, gasFee, edh);
     const signature = await this.signer.signTypedData({
       account: this.signer.account,
-      domain: { name: 'fractal', version: '1', chainId: this.config.chainId, verifyingContract: this.config.vault },
+      domain: { name: protocol().name, version: '1', chainId: this.config.chainId, verifyingContract: this.config.vault },
       types: { Spend: [{ name: 'transaction', type: 'bytes32' }] },
       primaryType: 'Spend',
       message: { transaction: toHex32(transaction) },

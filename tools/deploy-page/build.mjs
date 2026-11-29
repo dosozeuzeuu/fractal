@@ -47,10 +47,39 @@ const vaultAbi = art('PrivateVault.sol', 'PrivateVault').methodIdentifiers;
 for (const [k, sel] of Object.entries(SEL)) if (!Object.values(vaultAbi).includes(sel.slice(2))) throw new Error(`vault has no ${k}`);
 
 const template = readFileSync(new URL('./page.html', import.meta.url), 'utf8');
-const html = template
-  .replace('/*__ARTIFACTS__*/', `const ART = ${JSON.stringify(A)};\nconst SEL = ${JSON.stringify(SEL)};\nconst LINKS = ${JSON.stringify(links)};\nconst VK_HASH = ${JSON.stringify(build.vkHash)};`);
+const ENTRY_POINT_V08 = '0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108';
+const PRODUCTS = {
+  fractal: {
+    name: 'fractal', tag: 'fractal', accent: '#a6ff00', chainName: 'Robinhood Chain', currency: 'ETH',
+    rpc: 'https://rpc.mainnet.chain.robinhood.com', explorer: 'https://robinhoodchain.blockscout.com',
+    largeExit: (10n * 10n ** 18n).toString(), cap: (50n * 10n ** 18n).toString(),
+    net: {
+      chainId: 4663, entryPoint: ENTRY_POINT_V08,
+      router: '0xCaf681a66D020601342297493863E78C959E5cb2', weth: '0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73',
+      spokePool: '0xD29C85F15DF544bA632C9E25829fd29d767d7978', usdg: '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168',
+    },
+    out: 'apps/site/public/deploy.html',
+  },
+  // Elysium addresses checked on-chain (chain 99901): EntryPoint v0.8 present, SwapRouter02.WETH9() = WHYPE.
+  lethe: {
+    name: 'Lethe', tag: 'lethe', accent: '#9ad8cf', chainName: 'Elysium', currency: 'HYPE',
+    rpc: 'https://rpc.elysium.kinetiq.xyz', explorer: 'https://elysium.kinetiq.xyz/explorer',
+    largeExit: (1000n * 10n ** 18n).toString(), cap: (5000n * 10n ** 18n).toString(),
+    net: {
+      chainId: 99901, entryPoint: ENTRY_POINT_V08,
+      router: '0x2d01411773c8C24805306E89A41F7855C3c4Fe65', weth: '0xbA876237B0F021A6c6D852d6c26E107997cC5E81',
+      spokePool: null, usdg: null,
+    },
+    out: 'apps/lethe/public/deploy.html',
+  },
+};
 mkdirSync(new URL('./dist/', import.meta.url), { recursive: true });
-writeFileSync(new URL('./dist/index.html', import.meta.url), html);
-// Served by the site at /deploy.html (noindex). It holds only public bytecode.
-writeFileSync(new URL('apps/site/public/deploy.html', root), html);
-console.log(`deploy page built (vk ${build.vkHash}), ${(html.length / 1024).toFixed(0)} KB`);
+for (const [key, product] of Object.entries(PRODUCTS)) {
+  const { out, ...cfg } = product;
+  const html = template.replace('/*__ARTIFACTS__*/', `const ART = ${JSON.stringify(A)};\nconst SEL = ${JSON.stringify(SEL)};\nconst LINKS = ${JSON.stringify(links)};\nconst VK_HASH = ${JSON.stringify(build.vkHash)};\nconst PRODUCT = ${JSON.stringify(cfg)};`);
+  writeFileSync(new URL(`./dist/${key}.html`, import.meta.url), html);
+  // Served by each site at /deploy.html (noindex). It holds only public bytecode.
+  mkdirSync(new URL(out.replace(/[^/]+$/, ''), root), { recursive: true });
+  writeFileSync(new URL(out, root), html);
+  console.log(`${key}: ${out} (${(html.length / 1024).toFixed(0)} KB)`);
+}

@@ -64,7 +64,7 @@ contract PrivateVaultTest is Test {
         sponge = IPoseidon2Sponge(address(new Poseidon2Sponge()));
         entryPoint = new EntryPoint();
         collector = new FeeCollector(admin, team, sink);
-        PrivateVault impl = new PrivateVault(verifier, hasher, sponge, IEntryPoint(address(entryPoint)));
+        PrivateVault impl = new PrivateVault(verifier, hasher, sponge, IEntryPoint(address(entryPoint)), "fractal");
         vault = PrivateVault(
             payable(
                 address(
@@ -173,6 +173,19 @@ contract PrivateVaultTest is Test {
     function test_cannotReinitialize() public {
         vm.expectRevert();
         vault.initialize(stranger, stranger, 1 ether, 0, 0);
+    }
+
+    function test_domainNameIsSetAtDeploy() public {
+        PrivateVault impl = new PrivateVault(verifier, hasher, sponge, IEntryPoint(address(entryPoint)), "Lethe");
+        PrivateVault lethe = PrivateVault(payable(address(new ERC1967Proxy(
+            address(impl), abi.encodeCall(PrivateVault.initialize, (admin, address(collector), 10 ether, 50 ether, 30))
+        ))));
+        bytes32 expected = keccak256(abi.encode(
+            keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
+            keccak256("Lethe"), keccak256("1"), block.chainid, address(lethe)
+        ));
+        assertEq(lethe.domainSeparator(), expected);
+        assertTrue(lethe.domainSeparator() != vault.domainSeparator());
     }
 
     function test_domainSeparatorMatchesEip712() public view {
@@ -521,7 +534,7 @@ contract PrivateVaultTest is Test {
     }
 
     function test_onlyUpgraderUpgrades() public {
-        PrivateVault next = new PrivateVault(verifier, hasher, sponge, IEntryPoint(address(entryPoint)));
+        PrivateVault next = new PrivateVault(verifier, hasher, sponge, IEntryPoint(address(entryPoint)), "fractal");
         vm.prank(stranger);
         vm.expectRevert();
         vault.upgradeToAndCall(address(next), "");

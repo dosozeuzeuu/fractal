@@ -7,3 +7,4 @@ export * from './poseidon.js';
 export * from './prover.js';
 export * from './tree.js';
 export * from './bridge.js';
+export * from './protocol.js';

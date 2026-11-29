@@ -13,3 +13,5 @@ contracts/deployments/31337.json
 apps/web/public/config.json
 .vercel
 /dist/
+apps/lethe/dist/
+apps/lethe/public/config.json

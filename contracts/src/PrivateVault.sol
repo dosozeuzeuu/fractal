@@ -106,6 +106,8 @@ contract PrivateVault is
     IVerifier public immutable verifier;
     IEntryPoint public immutable entryPoint;
     IPoseidon2Sponge internal immutable sponge;
+    /// @dev keccak256 of the EIP-712 domain name ("fractal", "Lethe", ...): what wallets show when signing.
+    bytes32 internal immutable nameHash;
 
     // ------------------------------------------------------------------ state
 
@@ -187,7 +189,7 @@ contract PrivateVault is
     // ------------------------------------------------------------ construction
 
     /// @custom:oz-upgrades-unsafe-allow constructor
-    constructor(IVerifier verifier_, IPoseidon2 hasher_, IPoseidon2Sponge sponge_, IEntryPoint entryPoint_)
+    constructor(IVerifier verifier_, IPoseidon2 hasher_, IPoseidon2Sponge sponge_, IEntryPoint entryPoint_, string memory name_)
         NoteTree(hasher_)
     {
         if (
@@ -197,6 +199,7 @@ contract PrivateVault is
         verifier = verifier_;
         sponge = sponge_;
         entryPoint = entryPoint_;
+        nameHash = keccak256(bytes(name_));
         _disableInitializers();
     }
 
@@ -643,12 +646,12 @@ contract PrivateVault is
         return uint256(keccak256(abi.encode(ext))) % FIELD;
     }
 
-    /// @notice EIP-712 domain: name "fractal", version "1", this chain, this vault (the proxy).
+    /// @notice EIP-712 domain: the product's name (set at deploy), version "1", this chain, this vault (the proxy).
     function domainSeparator() public view returns (bytes32) {
         return keccak256(
             abi.encode(
                 keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
-                keccak256("fractal"),
+                nameHash,
                 keccak256("1"),
                 block.chainid,
                 address(this)

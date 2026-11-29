@@ -5,6 +5,7 @@ import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, getAddress, zeroAddress, type Address } from 'viem';
 import { MAX_AMOUNT, fromBytes, randomBytes, randomField, toBytes32 } from './field.js';
 import { h } from './poseidon.js';
+import { protocol } from './protocol.js';
 
 export const enum NoteKind {
   Received = 0, // paid to us, or shielded by us
@@ -102,7 +103,7 @@ function noteKey(shared: Uint8Array, ephPub: Uint8Array, viewPub: Uint8Array): U
   const salt = new Uint8Array(64);
   salt.set(ephPub, 0);
   salt.set(viewPub, 32);
-  return hkdf(sha256, shared, salt, new TextEncoder().encode('fractal/v1/note'), 32);
+  return hkdf(sha256, shared, salt, new TextEncoder().encode(`${protocol().tag}/v1/note`), 32);
 }
 
 /** ECIES to an X25519 viewing key: fresh ephemeral key, HKDF-SHA256, ChaCha20-Poly1305. */

@@ -46,6 +46,10 @@ contract Deploy is Script {
     address constant ROBINHOOD_USDG = 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168;
     uint256 constant LOCAL_CHAIN_ID = 31337;
     uint256 constant ROBINHOOD_CHAIN_ID = 4663;
+    // Elysium (Kinetiq's Arbitrum Orbit L2 on HyperEVM): Uniswap v3 SwapRouter02 and WHYPE, both checked on-chain.
+    uint256 constant ELYSIUM_CHAIN_ID = 99901;
+    address constant ELYSIUM_SWAP_ROUTER02 = 0x2d01411773c8C24805306E89A41F7855C3c4Fe65;
+    address constant ELYSIUM_WHYPE = 0xbA876237B0F021A6c6D852d6c26E107997cC5E81;
 
     struct Out {
         address vault;
@@ -89,7 +93,8 @@ contract Deploy is Script {
             IVerifier(address(new HonkVerifier())),
             IPoseidon2(address(new Poseidon2Yul_BN254())),
             IPoseidon2Sponge(address(new Poseidon2Sponge())),
-            IEntryPoint(o.entryPoint)
+            IEntryPoint(o.entryPoint),
+            vm.envOr("PRODUCT_NAME", string("fractal"))
         );
         o.implementation = address(impl);
         // The deployer initializes as admin so it can list tokens and adapters, then hands over.
@@ -111,8 +116,8 @@ contract Deploy is Script {
         );
         PrivateVault vault = PrivateVault(payable(o.vault));
 
-        address router = vm.envOr("SWAP_ROUTER", block.chainid == ROBINHOOD_CHAIN_ID ? ROBINHOOD_SWAP_ROUTER02 : address(0));
-        address weth = vm.envOr("WETH", block.chainid == ROBINHOOD_CHAIN_ID ? ROBINHOOD_WETH : address(0));
+        address router = vm.envOr("SWAP_ROUTER", block.chainid == ROBINHOOD_CHAIN_ID ? ROBINHOOD_SWAP_ROUTER02 : block.chainid == ELYSIUM_CHAIN_ID ? ELYSIUM_SWAP_ROUTER02 : address(0));
+        address weth = vm.envOr("WETH", block.chainid == ROBINHOOD_CHAIN_ID ? ROBINHOOD_WETH : block.chainid == ELYSIUM_CHAIN_ID ? ELYSIUM_WHYPE : address(0));
         if (router != address(0) && weth != address(0)) {
             o.adapter = address(new UniswapV3Adapter(ISwapRouter02(router), IWETH(weth), o.vault));
             vault.setSwapAdapter(o.adapter, true, false);

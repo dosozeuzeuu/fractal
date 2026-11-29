@@ -5,6 +5,7 @@ import { secp256k1 } from '@noble/curves/secp256k1';
 import { getAddress, hashMessage, hexToBytes, keccak256, recoverPublicKey, type Address, type Hex } from 'viem';
 import { FIELD, fromBytes, limbs, toBytes32 } from './field.js';
 import { h } from './poseidon.js';
+import { protocol } from './protocol.js';
 
 const enc = new TextEncoder();
 
@@ -34,7 +35,7 @@ export function activationMessage(p: { domain: string; address: Address; chainId
     `${p.domain} wants you to sign in with your Ethereum account:`,
     getAddress(p.address),
     '',
-    `Activate privacy for the fractal vault ${vault}. This signature derives the keys that reveal your private balance. Sign it only on ${p.domain}.`,
+    `Activate privacy for the ${protocol().name} vault ${vault}. This signature derives the keys that reveal your private balance. Sign it only on ${p.domain}.`,
     '',
     `URI: ${scheme}://${p.domain}`,
     'Version: 1',
@@ -52,9 +53,9 @@ export function ownerKey(nk: bigint, pkX: Uint8Array, pkY: Uint8Array): bigint {
 
 /** Derives the keys from the activation signature and the public key it recovers to. */
 export function keysFromSeed(seed: Uint8Array, pkX: Uint8Array, pkY: Uint8Array): PrivacyKeys {
-  const sk = fromBytes(hkdf(sha256, seed, undefined, enc.encode('fractal/v1/sk'), 64)) % FIELD;
+  const sk = fromBytes(hkdf(sha256, seed, undefined, enc.encode(`${protocol().tag}/v1/sk`), 64)) % FIELD;
   const nk = h(sk);
-  const viewSecret = hkdf(sha256, seed, undefined, enc.encode('fractal/v1/view'), 32);
+  const viewSecret = hkdf(sha256, seed, undefined, enc.encode(`${protocol().tag}/v1/view`), 32);
   return { sk, nk, pkX, pkY, opk: ownerKey(nk, pkX, pkY), viewSecret, viewPublic: x25519.getPublicKey(viewSecret) };
 }
 
@@ -66,7 +67,7 @@ export async function deriveKeys(message: string, signature: Hex): Promise<Priva
 
 /** A second, never-registered identity under the same wallet key, for shareable private addresses. */
 export function privateAddressKeys(k: PrivacyKeys, n = 0): PrivacyKeys {
-  const seed = sha256(new Uint8Array([...enc.encode(`fractal/v1/private-address/${n}`), ...toBytes32(k.sk)]));
+  const seed = sha256(new Uint8Array([...enc.encode(`${protocol().tag}/v1/private-address/${n}`), ...toBytes32(k.sk)]));
   return keysFromSeed(seed, k.pkX, k.pkY);
 }
 
@@ -80,7 +81,7 @@ const SECP256K1_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0
  */
 export function linkAccount(seed: Uint8Array): { privateKey: Hex; keys: PrivacyKeys } {
   if (seed.length !== 32) throw new Error('a link seed is 32 bytes');
-  const k = fromBytes(sha256(new Uint8Array([...enc.encode('fractal/v1/link-wallet'), ...seed]))) % (SECP256K1_N - 1n) + 1n;
+  const k = fromBytes(sha256(new Uint8Array([...enc.encode(`${protocol().tag}/v1/link-wallet`), ...seed]))) % (SECP256K1_N - 1n) + 1n;
   const privateKey = `0x${k.toString(16).padStart(64, '0')}` as Hex;
   const pub = secp256k1.getPublicKey(hexToBytes(privateKey), false);
   return { privateKey, keys: keysFromSeed(seed, pub.slice(1, 33), pub.slice(33, 65)) };
@@ -98,13 +99,13 @@ export const decodeBase64Url = fromB64url;
 
 /** A shareable private address: `fx1…` = owner key + viewing key. Paying it reveals nothing on-chain. */
 export function encodePrivateAddress(opk: bigint, viewKey: Uint8Array): string {
-  return 'fx1' + b64url(new Uint8Array([...toBytes32(opk), ...viewKey]));
+  return protocol().addressPrefix + b64url(new Uint8Array([...toBytes32(opk), ...viewKey]));
 }
 
 export function decodePrivateAddress(s: string): { opk: bigint; viewKey: Uint8Array } {
   const t = s.trim();
-  if (!t.startsWith('fx1')) throw new Error('not a fractal private address');
-  const b = fromB64url(t.slice(3));
+  if (!t.startsWith(protocol().addressPrefix)) throw new Error(`not a ${protocol().name} private address`);
+  const b = fromB64url(t.slice(protocol().addressPrefix.length));
   if (b.length !== 64) throw new Error('malformed private address');
   return { opk: fromBytes(b.slice(0, 32)), viewKey: b.slice(32) };
 }

@@ -5,7 +5,7 @@
 const clean = (s) =>
   String(s ?? '')
     .replace(/0x[0-9a-fA-F]{6,}/g, '0x…')
-    .replace(/fx1[0-9a-z]{6,}/gi, 'fx1…')
+    .replace(/(fx1|lth1)[0-9a-z]{6,}/gi, '$1…')
     .replace(/\d{7,}/g, '#')
     .slice(0, 400);
 
