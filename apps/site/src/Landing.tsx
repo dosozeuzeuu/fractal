@@ -51,7 +51,7 @@ export default function Landing() {
         <aside className="hero-hud" aria-label="Vault status">
           <span className="t">システム ／ status</span>
           <div className="row"><span className="k">network</span><span>Robinhood Chain</span></div>
-          <div className="row"><span className="k">vault</span><span>launching soon</span></div>
+          <div className="row"><span className="k">vault</span><span className="live">live · beta</span></div>
           <div className="row"><span className="k">circuit</span><span>91,187 gates</span></div>
           <div className="row"><span className="k">proof</span><span>seconds, in browser</span></div>
         </aside>
@@ -195,7 +195,7 @@ export default function Landing() {
               </details>
               <details>
                 <summary>Is it audited?</summary>
-                <p>Not yet. fractal will launch as a beta with a deposit cap. Only deposit what you can afford to lose until an independent audit of the circuit and contracts is published.</p>
+                <p>Not yet. fractal is live as a beta with a deposit cap. Only deposit what you can afford to lose until an independent audit of the circuit and contracts is published.</p>
               </details>
               <details>
                 <summary>What happens if a swap’s price moves?</summary>

@@ -420,3 +420,6 @@ html.ld-lock, html.ld-lock body { overflow: hidden; }
 
 @media (max-width: 900px) { .hanko { display: none; } }
 @media (max-width: 600px) { .ld-tag { font-size: 12px; } .loader[data-phase] .ld-tag { letter-spacing: .16em; } }
+
+.hero-hud .live { color: var(--lime); }
+.hero-hud .live::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 10px var(--lime); vertical-align: 1px; }
