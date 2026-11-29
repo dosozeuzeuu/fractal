@@ -29,6 +29,9 @@ const A = {
   UniswapV3Adapter: bc(art('UniswapV3Adapter.sol', 'UniswapV3Adapter')),
   AcrossBridgeAdapter: bc(art('AcrossBridgeAdapter.sol', 'AcrossBridgeAdapter')),
   AcrossDepositHandler: bc(art('AcrossDepositHandler.sol', 'AcrossDepositHandler')),
+  RamsesV3Adapter: bc(art('RamsesV3Adapter.sol', 'RamsesV3Adapter')),
+  UniswapV4Adapter: bc(art('UniswapV4Adapter.sol', 'UniswapV4Adapter')),
+  OrbitBridgeAdapter: bc(art('OrbitBridgeAdapter.sol', 'OrbitBridgeAdapter')),
 };
 for (const [k, v] of Object.entries(A)) if (k !== 'HonkVerifier' && v.includes('__$')) throw new Error(`${k} needs linking`);
 if (links.map((l) => l.lib).sort().join() !== 'RelationsLib,ZKTranscriptLib') throw new Error('unexpected verifier libraries');
@@ -60,7 +63,9 @@ const PRODUCTS = {
     },
     out: 'apps/site/public/deploy.html',
   },
-  // Elysium addresses checked on-chain (chain 99901): EntryPoint v0.8 present, SwapRouter02.WETH9() = WHYPE.
+  // Elysium addresses checked on-chain (chain 99901): EntryPoint v0.8 present, SwapRouter02.WETH9() = WHYPE,
+  // Ramses SwapRouter.WETH9() = WHYPE (exactInputSingle with tick spacing), Uniswap v4 PoolManager has
+  // unlock/swap. Adapters were simulated against live pools with eth_call state overrides.
   lethe: {
     name: 'Lethe', tag: 'lethe', accent: '#9ad8cf', chainName: 'Elysium', currency: 'HYPE',
     rpc: 'https://rpc.elysium.kinetiq.xyz', explorer: 'https://elysium.kinetiq.xyz/explorer',
@@ -68,7 +73,8 @@ const PRODUCTS = {
     net: {
       chainId: 99901, entryPoint: ENTRY_POINT_V08,
       router: '0x2d01411773c8C24805306E89A41F7855C3c4Fe65', weth: '0xbA876237B0F021A6c6D852d6c26E107997cC5E81',
-      spokePool: null, usdg: null,
+      ramsesRouter: '0x0B4478e810D48B5882D4019D435A2f864Bab4F39', poolManager: '0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1',
+      orbit: true, spokePool: null, usdg: null,
     },
     out: 'apps/lethe/public/deploy.html',
   },

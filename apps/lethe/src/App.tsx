@@ -10,7 +10,7 @@ import { installErrorReports, report } from './lib/report';
 import { connectWallet } from './lib/wallet';
 import { createClient, errorText, submitMode, tokenBy } from './lib/session';
 import { quote, routeData } from './lib/swap';
-import Bridge from './Bridge';
+import OrbitBridge from './OrbitBridge';
 
 type Tab = 'shield' | 'send' | 'swap' | 'withdraw' | 'link' | 'bridge';
 type Status = { kind: 'busy' | 'ok' | 'error'; text: string } | null;
@@ -322,15 +322,15 @@ export default function App() {
             </div>
 
             <div className="tabs" role="tablist" aria-label="Action">
-              {TABS.filter(([t]) => t !== 'bridge' || config.bridge).map(([t, label]) => (
+              {TABS.filter(([t]) => (t !== 'bridge' || config.orbit) && (t !== 'swap' || (config.swap && config.tokens.length > 1))).map(([t, label]) => (
                 <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setStatus(null); setNewLink(undefined); if (t === 'withdraw' && !to) setTo(client.address); }}>
                   {label}
                 </button>
               ))}
             </div>
 
-            {tab === 'bridge' && config.bridge ? (
-              <Bridge config={config} client={client} privateGas={privateGas} onDone={() => refresh()} />
+            {tab === 'bridge' && config.orbit ? (
+              <OrbitBridge config={config} client={client} privateGas={privateGas} onDone={() => refresh()} />
             ) : (<>
             {tab === 'swap' ? (
               <div className="row2">

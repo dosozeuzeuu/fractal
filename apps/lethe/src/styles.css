@@ -358,12 +358,18 @@ footer p { margin: 0; max-width: 72ch; }
 .l-myth { position: absolute; z-index: 2; left: 0; right: 0; bottom: 34px; margin: 0 auto; font: italic 400 17px/1.5 var(--display); color: var(--grey); text-align: right; }
 @media (max-width: 700px) { .l-myth { text-align: left; font-size: 15px; } .l-hero-body { padding-bottom: 30vh; } }
 
-/* The river line: one thin current runs down the left of everything below the hero. */
+/* The current: a thin line down the left margin that fills as you read, with one drop riding the
+   reading position. Driven by --flow (0..1), set on scroll. */
 .lethe main { position: relative; }
-.lethe main::before { content: ''; position: absolute; top: max(100vh, 720px); bottom: 0; width: 1px; z-index: 0; pointer-events: none;
+.l-current { position: absolute; top: max(100vh, 720px); bottom: 0; width: 1px; z-index: 3; pointer-events: none;
   left: max(10px, calc((100vw - var(--wrapw)) / 2 - 36px));
-  background: linear-gradient(180deg, var(--lethe), rgba(154, 216, 207, 0.25) 30%, rgba(154, 216, 207, 0.1) 80%, transparent); }
-@media (max-width: 1220px) { .lethe main::before { display: none; } }
+  background: linear-gradient(180deg, rgba(154, 216, 207, 0.14), rgba(154, 216, 207, 0.06) 70%, transparent); }
+.l-current::before { content: ''; position: absolute; inset: 0 0 auto; height: calc(var(--flow, 0) * 100%);
+  background: linear-gradient(180deg, rgba(154, 216, 207, 0.1), var(--lethe)); }
+.l-drop { position: absolute; left: -3px; top: calc(var(--flow, 0) * 100%); width: 7px; height: 7px; border-radius: 50%;
+  background: var(--lethe); box-shadow: 0 0 12px 2px rgba(154, 216, 207, 0.55), 0 0 40px 6px rgba(154, 216, 207, 0.18);
+  transform: translateY(-50%); }
+@media (max-width: 1220px) { .l-current { display: none; } }
 
 .l-sec { position: relative; padding: clamp(80px, 11vw, 140px) 0; }
 .l-sec + .l-sec { border-top: 1px solid var(--line); }
@@ -468,3 +474,86 @@ footer p { margin: 0; max-width: 72ch; }
 
 .l-soon { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; padding: 120px 0 80px; }
 .l-soon h1 { font: 400 clamp(44px, 6vw, 84px)/1.02 var(--display); color: var(--white); margin: 0 0 24px; letter-spacing: -0.015em; }
+
+/* Orbit bridge claims */
+.claims { list-style: none; margin: 16px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.claims li { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.claims .btn { padding: 9px 14px; font-size: 14px; }
+.claim-state { font: 400 13px/1 var(--mono); color: var(--grey); }
+.claim-state.ready { color: var(--lethe); }
+.claim-state.claimed { color: var(--grey); text-decoration: line-through; }
+@media (max-width: 560px) { .claims li { grid-template-columns: 1fr auto; } .claims .btn { grid-column: 1 / -1; } }
+
+
+/* ================================================================ motion
+   One idea throughout: things surface from the mist, the way a memory comes back. Blur to focus,
+   never a slide-in. Everything here is skipped for prefers-reduced-motion. */
+:root { --ease-mist: cubic-bezier(0.16, 0.8, 0.12, 1); }
+
+/* Hero entrance: the name, then the words one by one, then the rest. */
+.l-load { opacity: 0; filter: blur(8px); animation: surface 1.4s var(--ease-mist) forwards; animation-delay: calc(var(--i, 0) * 120ms + 300ms); }
+.l-greek.l-load { opacity: 1; filter: none; animation: none; }
+.l-greek.l-load span { display: inline-block; opacity: 0; filter: blur(6px); animation: surface 1.6s var(--ease-mist) forwards; animation-delay: calc(var(--i) * 160ms); }
+@keyframes surface { to { opacity: 1; filter: blur(0); } }
+
+.mist .mw { display: inline-block; opacity: 0; filter: blur(12px); transform: translateY(0.12em);
+  transition: opacity 1.3s var(--ease-mist), filter 1.5s var(--ease-mist), transform 1.5s var(--ease-mist);
+  transition-delay: calc(var(--d, 0ms) + var(--i) * 75ms); }
+.mist.is-in .mw { opacity: 1; filter: blur(0); transform: none; }
+
+[data-reveal] { opacity: 0; filter: blur(9px); transition: opacity 1.2s var(--ease-mist), filter 1.4s var(--ease-mist);
+  transition-delay: calc(var(--i, 0) * 110ms + 120ms); }
+[data-reveal].is-in { opacity: 1; filter: blur(0); }
+/* Containers that hold their own revealed children only fade, so nothing is blurred twice. */
+.l-steps[data-reveal], .l-table[data-reveal] { filter: none; opacity: 1; }
+
+/* The crossing: the rule above the four steps is drawn left to right, like the river. */
+.l-steps { border-top: 0; position: relative; }
+.l-steps::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: linear-gradient(90deg, var(--line), var(--lethe) 50%, var(--line));
+  transform: scaleX(0); transform-origin: left; transition: transform 2.2s var(--ease-mist) 0.2s; }
+.l-steps.is-in::before { transform: scaleX(1); }
+.l-num { transition: color 0.6s, text-shadow 0.6s; }
+.l-steps li:hover .l-num { text-shadow: 0 0 24px rgba(154, 216, 207, 0.6); }
+
+/* What the chain forgets surfaces last and stays slightly veiled until you look at it. */
+.l-tr span:last-child { transition: filter 0.8s var(--ease-mist), opacity 0.8s var(--ease-mist); }
+.l-tr.is-in span:last-child { filter: blur(0.6px); opacity: 0.85; }
+.l-tr:hover span:last-child { filter: blur(0); opacity: 1; }
+
+/* Leaving the hero: the words dissolve into the river and the water drifts. --hero goes 0 to 1. */
+.l-hero-body { transform: translateY(calc(var(--hero, 0) * -48px)); filter: blur(calc(var(--hero, 0) * 10px)); opacity: calc(1 - var(--hero, 0) * 1.15); will-change: transform, filter, opacity; }
+.l-hero .river { transform: translateY(calc(var(--hero, 0) * 90px)) scale(calc(1 + var(--hero, 0) * 0.04)); will-change: transform; }
+.l-myth { opacity: calc(1 - var(--hero, 0) * 2); }
+
+/* Buttons: light moves through them like water on stone. */
+.lethe .btn { position: relative; overflow: hidden; isolation: isolate; transition: background 0.35s var(--ease-mist), color 0.35s var(--ease-mist), border-color 0.35s var(--ease-mist); }
+.lethe .btn::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, transparent 30%, rgba(154, 216, 207, 0.35) 50%, transparent 70%);
+  transform: translateX(-110%); transition: transform 0.9s var(--ease-mist); }
+.lethe .btn:hover::after { transform: translateX(110%); }
+
+.l-nav { transition: background 0.6s var(--ease-mist), border-color 0.6s var(--ease-mist), backdrop-filter 0.6s; }
+.l-links a { position: relative; }
+.l-links a::after { content: ''; position: absolute; left: 0; right: 0; bottom: -6px; height: 1px; background: var(--lethe); transform: scaleX(0); transition: transform 0.5s var(--ease-mist); }
+.l-links a:hover::after { transform: scaleX(1); }
+
+.l-faq details p { animation: none; }
+.l-faq details[open] p { animation: surface-in 0.9s var(--ease-mist); }
+@keyframes surface-in { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: blur(0); } }
+
+/* Between pages: the old page fades into mist, the new one comes up out of it (where supported). */
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: vt-out 0.45s var(--ease-mist) both; }
+::view-transition-new(root) { animation: vt-in 0.8s var(--ease-mist) both; }
+@keyframes vt-out { to { opacity: 0; filter: blur(12px); } }
+@keyframes vt-in { from { opacity: 0; filter: blur(14px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .l-load, .l-greek.l-load span, .mist .mw, [data-reveal] { opacity: 1 !important; filter: none !important; transform: none !important; animation: none !important; transition: none !important; }
+  .l-steps::before { transform: none; transition: none; }
+  .l-hero-body, .l-hero .river, .l-myth { transform: none !important; filter: none !important; opacity: 1 !important; }
+  .lethe .btn::after { display: none; }
+  @view-transition { navigation: none; }
+}
+span.l-load { display: inline-block; }
+.l-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.bridge .seg { grid-template-columns: repeat(3, 1fr); }

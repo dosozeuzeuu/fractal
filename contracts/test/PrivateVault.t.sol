@@ -21,6 +21,9 @@ import {MockWETH, MockSpokePool} from "./mocks/MockAcross.sol";
 import {AcrossBridgeAdapter} from "../src/adapters/AcrossBridgeAdapter.sol";
 import {AcrossDepositHandler, IWETH9, IShieldVault} from "../src/AcrossDepositHandler.sol";
 import {IAcrossSpokePool} from "../src/interfaces/IAcrossSpokePool.sol";
+import {MockWETH9, MockPoolManager, MockArbSys} from "./mocks/MockDexV4.sol";
+import {UniswapV4Adapter, IPoolManagerV4, IWETHv4, PoolKey} from "../src/adapters/UniswapV4Adapter.sol";
+import {OrbitBridgeAdapter} from "../src/adapters/OrbitBridgeAdapter.sol";
 
 /// @dev Accepts or rejects every proof, or reverts, so vault logic can be tested on its own.
 ///      Real proofs are covered by packages/sdk/test/e2e.ts.
@@ -877,5 +880,82 @@ contract PrivateVaultTest is Test {
         vm.prank(stranger);
         vm.expectRevert();
         spoke.fill{value: 1 ether}(address(handler), 1 ether, abi.encode(uint256(778), bytes("")));
+    }
+
+    // ------------------------------------- Lethe: Uniswap v4 terminal and Orbit bridge
+
+    function _v4Setup() internal returns (UniswapV4Adapter a, MockERC20 meme, PoolKey memory key) {
+        MockWETH9 w = new MockWETH9();
+        MockPoolManager pm = new MockPoolManager();
+        meme = new MockERC20("Meme", "MEME", 18);
+        meme.mint(address(pm), 1_000_000 ether);
+        vm.deal(address(pm), 100 ether);
+        a = new UniswapV4Adapter(IPoolManagerV4(address(pm)), IWETHv4(address(w)), address(vault));
+        key = PoolKey(ETH, address(meme), 3000, 60, address(0));
+        vm.startPrank(admin);
+        vault.setSwapAdapter(address(a), true, false);
+        vault.setSwapAdapter(address(0), true, false); // auto-listing
+        vm.stopPrank();
+    }
+
+    function test_v4TerminalBuyListsTokenAndSells() public {
+        (UniswapV4Adapter a, MockERC20 meme, PoolKey memory key) = _v4Setup();
+        _shield(5 ether);
+        PrivateVault.Transaction memory t = _swapTx(ETH, 1 ether, address(meme), 1);
+        t.ext.swapAdapter = address(a);
+        t.ext.swapData = abi.encode(key);
+        vault.transact(t, "");
+        uint256 net = 1 ether - 1 ether * 30 / 10_000;
+        assertEq(vault.backing(address(meme)), net * 2, "2 MEME per HYPE, after the 0.3% fee");
+        (bool listed,,) = vault.tokens(address(meme));
+        assertTrue(listed, "auto-listed on first buy");
+        assertEq(vault.feesAccrued(ETH), 1 ether - net);
+
+        PrivateVault.Transaction memory s = _swapTx(address(meme), 1 ether, ETH, 1);
+        s.ext.swapAdapter = address(a);
+        s.ext.swapData = abi.encode(key);
+        vault.transact(s, "");
+        _solvent(ETH);
+        _solvent(address(meme));
+    }
+
+    function test_v4TerminalFailureRefundsNote() public {
+        (UniswapV4Adapter a, MockERC20 meme, PoolKey memory key) = _v4Setup();
+        _shield(5 ether);
+        PrivateVault.Transaction memory t = _swapTx(ETH, 1 ether, address(meme), 5 ether); // asks for too much
+        t.ext.swapAdapter = address(a);
+        t.ext.swapData = abi.encode(key);
+        vault.transact(t, "");
+        assertEq(vault.backing(ETH), 5 ether, "full refund as a note");
+        assertEq(vault.backing(address(meme)), 0);
+        _solvent(ETH);
+    }
+
+    function test_orbitBridgeOutThroughVault() public {
+        vm.etch(address(100), address(new MockArbSys()).code);
+        OrbitBridgeAdapter ob = new OrbitBridgeAdapter(address(vault));
+        vm.prank(admin);
+        vault.setSwapAdapter(address(ob), true, true);
+        _shield(3 ether);
+        PrivateVault.Transaction memory t = _swapTx(ETH, 2 ether, ETH, 0);
+        t.ext.swapAdapter = address(ob);
+        t.ext.swapData = abi.encode(carol);
+        vm.expectEmit(true, false, false, true, address(vault));
+        emit PrivateVault.BridgedOut(bytes32(t.nullifiers[0]), 1.98 ether, 0.02 ether);
+        vault.transact(t, "");
+        MockArbSys arb = MockArbSys(address(100));
+        assertEq(arb.lastDestination(), carol);
+        assertEq(arb.lastValue(), 1.98 ether, "amount less the 1% exit fee");
+        assertEq(arb.lastCaller(), address(ob));
+        assertEq(vault.backing(ETH), 1 ether);
+        _solvent(ETH);
+
+        // A zero destination is refused by the adapter and refunded as a note.
+        t = _swapTx(ETH, 1 ether, ETH, 0);
+        t.ext.swapAdapter = address(ob);
+        t.ext.swapData = abi.encode(address(0));
+        vault.transact(t, "");
+        assertEq(vault.backing(ETH), 1 ether);
+        _solvent(ETH);
     }
 }

@@ -59,11 +59,11 @@
 /*__ARTIFACTS__*/
 // PRODUCT (injected at build): name, chain, addresses and limits for fractal or Lethe.
 const MAINNET = PRODUCT.net;
-// ?test=1&entryPoint=…&router=…&weth=…&spokePool=… runs the same flow against a local chain (31337) only.
+// ?test=1&entryPoint=…&router=…&weth=…&spokePool=…&ramsesRouter=…&poolManager=…&orbit=1 runs the same flow against a local chain (31337) only.
 const qs = new URLSearchParams(location.search);
 const TEST = qs.get('test') === '1';
 const NET = TEST
-  ? { chainId: 31337, entryPoint: qs.get('entryPoint'), router: qs.get('router'), weth: qs.get('weth'), spokePool: qs.get('spokePool'), usdg: qs.get('usdg') }
+  ? { chainId: 31337, entryPoint: qs.get('entryPoint'), router: qs.get('router'), weth: qs.get('weth'), spokePool: qs.get('spokePool'), usdg: qs.get('usdg'), ramsesRouter: qs.get('ramsesRouter'), poolManager: qs.get('poolManager'), orbit: qs.get('orbit') === '1' }
   : MAINNET;
 const ETH_LARGE_EXIT = BigInt(PRODUCT.largeExit);
 const ETH_CAP = BigInt(PRODUCT.cap);
@@ -130,6 +130,18 @@ function plan(team) {
     } },
     { id: 'swapAdapter', label: 'Uniswap v3 adapter', deploy: (s) => ART.UniswapV3Adapter + enc(NET.router, NET.weth, s.vault) },
     { id: 'setSwap', label: 'Allow the Uniswap adapter', call: (s) => ({ to: s.vault, data: call(S.setSwapAdapter, s.swapAdapter, true, false) }) },
+    ...(NET.ramsesRouter ? [
+      { id: 'ramsesAdapter', label: 'Ramses V3 adapter', deploy: (s) => ART.RamsesV3Adapter + enc(NET.ramsesRouter, NET.weth, s.vault) },
+      { id: 'setRamses', label: 'Allow the Ramses adapter', call: (s) => ({ to: s.vault, data: call(S.setSwapAdapter, s.ramsesAdapter, true, false) }) },
+    ] : []),
+    ...(NET.poolManager ? [
+      { id: 'v4Adapter', label: 'Uniswap v4 adapter', deploy: (s) => ART.UniswapV4Adapter + enc(NET.poolManager, NET.weth, s.vault) },
+      { id: 'setV4', label: 'Allow the Uniswap v4 adapter', call: (s) => ({ to: s.vault, data: call(S.setSwapAdapter, s.v4Adapter, true, false) }) },
+    ] : []),
+    ...(NET.orbit ? [
+      { id: 'orbitAdapter', label: 'Private bridge adapter (Elysium to HyperEVM)', deploy: (s) => ART.OrbitBridgeAdapter + enc(s.vault) },
+      { id: 'setOrbit', label: 'Allow the bridge adapter', call: (s) => ({ to: s.vault, data: call(S.setSwapAdapter, s.orbitAdapter, true, true) }) },
+    ] : []),
     ...(NET.spokePool ? [
       { id: 'bridgeAdapter', label: 'Across bridge-out adapter', deploy: (s) => ART.AcrossBridgeAdapter + enc(NET.spokePool, NET.weth, s.vault) },
       { id: 'depositHandler', label: 'Across bridge-in handler', deploy: (s) => ART.AcrossDepositHandler + enc(NET.spokePool, NET.weth, s.vault) },
@@ -164,6 +176,7 @@ function output(s, startBlock) {
     chainId: NET.chainId, startBlock, implementation: s.implementation, feeCollector: s.feeCollector,
     entryPoint: NET.entryPoint, swapAdapter: s.swapAdapter, tokenA: ZERO, tokenB: ZERO, tokenC: ZERO,
     bridgeAdapter: s.bridgeAdapter ?? ZERO, depositHandler: s.depositHandler ?? ZERO, spokePool: NET.spokePool || ZERO, weth: NET.weth,
+    ramsesAdapter: s.ramsesAdapter ?? ZERO, v4Adapter: s.v4Adapter ?? ZERO, orbitAdapter: s.orbitAdapter ?? ZERO,
     devVerifier: false, vault: s.vault, verifier: s.verifier, vkHash: VK_HASH, deployer: account,
   };
   $('out').textContent = JSON.stringify(d, null, 2);
@@ -190,8 +203,12 @@ $('connect').onclick = async () => {
     if (!TEST) {
       const routerWeth = '0x' + (await rpc('eth_call', [{ to: NET.router, data: '0x4aa4a4fc' }, 'latest']).catch(() => '0x'.padEnd(66, '0'))).slice(26);
       if (routerWeth.toLowerCase() !== NET.weth.toLowerCase()) throw new Error(`The Uniswap router reports wrapped token ${routerWeth}, not ${NET.weth}. Nothing was sent.`);
+      if (NET.ramsesRouter) {
+        const rw = '0x' + (await rpc('eth_call', [{ to: NET.ramsesRouter, data: '0x4aa4a4fc' }, 'latest']).catch(() => '0x'.padEnd(66, '0'))).slice(26);
+        if (rw.toLowerCase() !== NET.weth.toLowerCase()) throw new Error(`The Ramses router reports wrapped token ${rw}, not ${NET.weth}. Nothing was sent.`);
+      }
     }
-    for (const [k, a] of Object.entries({ EntryPoint: NET.entryPoint, 'Uniswap router': NET.router, ['Wrapped ' + PRODUCT.currency]: NET.weth, ...(NET.spokePool ? { 'Across SpokePool': NET.spokePool } : {}) })) {
+    for (const [k, a] of Object.entries({ EntryPoint: NET.entryPoint, 'Uniswap router': NET.router, ['Wrapped ' + PRODUCT.currency]: NET.weth, ...(NET.spokePool ? { 'Across SpokePool': NET.spokePool } : {}), ...(NET.ramsesRouter ? { 'Ramses router': NET.ramsesRouter } : {}), ...(NET.poolManager ? { 'Uniswap v4 PoolManager': NET.poolManager } : {}) })) {
       if (!isAddr(a || '') || !(await hasCode(a))) throw new Error(`${k} not found on this chain (${a}). Nothing was sent.`);
     }
     const bal = BigInt(await rpc('eth_getBalance', [account, 'latest']));
@@ -199,7 +216,7 @@ $('connect').onclick = async () => {
     const s = load();
     render(plan(account), s);
     $('go').disabled = false;
-    $('go').textContent = Object.keys(s).length ? 'Continue deploying' : 'Deploy (about 15 wallet confirmations)';
+    $('go').textContent = Object.keys(s).length ? 'Continue deploying' : `Deploy (${plan(account).length} wallet confirmations)`;
     say('', '');
   } catch (e) { say('err', e.message || String(e)); }
 };
@@ -232,6 +249,9 @@ $('go').onclick = async () => {
     const ok = (h) => BigInt(h) === 1n;
     if (!ok(await read(call(SEL.swapAdapters, s.swapAdapter)))) throw new Error('check failed: Uniswap adapter not allowed');
     if (NET.spokePool && !ok(await read(call(SEL.bridgeAdapters, s.bridgeAdapter)))) throw new Error('check failed: bridge adapter not allowed');
+    if (NET.ramsesRouter && !ok(await read(call(SEL.swapAdapters, s.ramsesAdapter)))) throw new Error('check failed: Ramses adapter not allowed');
+    if (NET.poolManager && !ok(await read(call(SEL.swapAdapters, s.v4Adapter)))) throw new Error('check failed: Uniswap v4 adapter not allowed');
+    if (NET.orbit && !ok(await read(call(SEL.bridgeAdapters, s.orbitAdapter)))) throw new Error('check failed: bridge adapter not allowed');
     if (!ok(await read(SEL.autoList))) throw new Error('check failed: auto-listing off');
     if (!ok(await read(call(SEL.hasRole, 0n, account)))) throw new Error('check failed: you are not the vault admin');
     say('ok', 'All contracts deployed and checked.');

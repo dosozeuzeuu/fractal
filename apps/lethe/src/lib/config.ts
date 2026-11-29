@@ -26,6 +26,30 @@ export interface BridgeConfig {
   acrossApi: string;
 }
 
+/** A DEX the terminal can route through, and the vault adapter for it. */
+export type RouteKind = 'uniswap-v3' | 'uniswap-v4' | 'ramses-v3';
+export interface RouteConfig {
+  adapter: Address;
+  /** Uniswap QuoterV2 / V4Quoter / Ramses QuoterV2 */
+  quoter: Address;
+  /** Uniswap v4 only: the PoolManager, whose Initialize events give a pool's key */
+  poolManager?: Address;
+}
+
+/** Elysium's canonical bridge to HyperEVM (an Arbitrum Orbit bridge). */
+export interface OrbitConfig {
+  /** OrbitBridgeAdapter on Elysium: private bridge out */
+  adapter: Address;
+  parentChainId: number;
+  parentName: string;
+  parentRpc: string;
+  parentExplorer: string;
+  /** On the parent chain */
+  inbox: Address;
+  outbox: Address;
+  rollup: Address;
+}
+
 export interface AppConfig {
   chainId: number;
   name: string;
@@ -45,6 +69,12 @@ export interface AppConfig {
   autoList?: boolean;
   /** DexScreener chain id for the terminal's market data ('' = none, e.g. the local chain) */
   dexscreener?: string;
+  /** Wrapped native token (WHYPE) */
+  weth?: Address;
+  /** Terminal routes by DEX */
+  routes?: Partial<Record<RouteKind, RouteConfig>>;
+  /** Private bridge to and from the parent chain */
+  orbit?: OrbitConfig;
 }
 
 let cached: Promise<AppConfig> | undefined;

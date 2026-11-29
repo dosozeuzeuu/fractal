@@ -181,15 +181,15 @@ export default function Terminal() {
 
   const trade = () =>
     run('Preparing…', async () => {
-      if (!client || !config || !sel || !meta || !value || !config.swap) return;
+      if (!client || !config || !sel || !meta || !value || !sel.tradable) return;
       const fresh = await terminalQuote(client.publicClient, config, sel, side, value);
       const minOut = fresh - (fresh * BigInt(slip)) / 10_000n;
-      const data = await terminalRoute(client.publicClient, config, sel);
+      const route = await terminalRoute(client.publicClient, config, sel);
       const mode = await submitMode(config, client, privateGas, CALL_GAS_SWAP);
       setStatus({ kind: 'busy', text: `Building your proof on this device${globalThis.crossOriginIsolated ? '' : ' (single-threaded here, up to a minute)'}; then sign in your wallet.` });
       const tokenIn = side === 'buy' ? ZERO : sel.token;
       const tokenOut = side === 'buy' ? sel.token : ZERO;
-      const p = await client.prepare({ token: tokenIn, swap: { tokenOut, amountIn: value, minOut, adapter: config.swap.adapter, data }, mode });
+      const p = await client.prepare({ token: tokenIn, swap: { tokenOut, amountIn: value, minOut, adapter: route.adapter, data: route.data }, mode });
       report('terminal', 'signed', { message: mode.kind });
       setStatus({ kind: 'busy', text: 'Submitting…' });
       await client.submit(p, mode);
@@ -326,7 +326,7 @@ export default function Terminal() {
               {visibleSender && (
                 <p className="status error">Private gas is off: your wallet will be the visible sender of this trade.</p>
               )}
-              <button className="btn wide" onClick={trade} disabled={busy || !value || q === null || !sel.tradable || !config!.swap}>
+              <button className="btn wide" onClick={trade} disabled={busy || !value || q === null || !sel.tradable}>
                 {sel.tradable ? `${side === 'buy' ? 'Buy' : 'Sell'} ${sel.symbol} privately` : `Not tradable privately yet: ${sel.why}`}
               </button>
             </>
@@ -363,7 +363,7 @@ export default function Terminal() {
         </section>
       </div>
       <footer className="term-foot muted">
-        Market data and charts from DexScreener. Trades route through Uniswap v3 on Elysium. Unaudited beta. Not affiliated with Kinetiq or Hyperliquid.
+        Market data and charts from DexScreener. Trades route through Uniswap v4, Ramses and Uniswap v3 on Elysium. Unaudited beta. Not affiliated with Kinetiq or Hyperliquid.
       </footer>
     </div>
   );

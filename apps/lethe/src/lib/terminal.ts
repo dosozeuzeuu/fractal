@@ -1,11 +1,11 @@
-import { encodeAbiParameters, erc20Abi, type Address, type Hex, type PublicClient } from 'viem';
-import type { AppConfig } from './config';
+import { encodeAbiParameters, erc20Abi, parseAbiItem, type Address, type Hex, type PublicClient } from 'viem';
+import type { AppConfig, RouteConfig, RouteKind } from './config';
 
 const ZERO = '0x0000000000000000000000000000000000000000' as Address;
 
-/** A market the terminal can show. `tradable` = the vault can route it privately (Uniswap v3 vs WETH). */
+/** A market the terminal can show. `tradable` = the vault can route it privately through `route`. */
 export interface Market {
-  pair: Address; // pool address ('' for the local mock DEX)
+  pair: Address; // pool address, or the pool id for Uniswap v4 ('' for the local mock DEX)
   token: Address;
   symbol: string;
   name: string;
@@ -16,6 +16,7 @@ export interface Market {
   marketCap?: number;
   imageUrl?: string;
   dex: string;
+  route?: RouteKind | 'mock';
   tradable: boolean;
   why?: string; // why it isn't tradable privately yet
 }
@@ -37,29 +38,42 @@ interface DsPair {
 }
 
 const DS = 'https://api.dexscreener.com';
+const DEX_NAMES: Record<RouteKind, string> = { 'uniswap-v3': 'Uniswap v3', 'uniswap-v4': 'Uniswap v4', 'ramses-v3': 'Ramses' };
 
-function toMarket(p: DsPair, weth: Address): Market | null {
-  const w = weth.toLowerCase();
-  const baseIsWeth = p.baseToken.address.toLowerCase() === w;
-  const quoteIsWeth = p.quoteToken.address.toLowerCase() === w;
-  const t = baseIsWeth ? p.quoteToken : p.baseToken;
-  if (t.address.toLowerCase() === w) return null;
-  const v3 = p.dexId === 'uniswap' && (p.labels ?? []).includes('v3');
-  const tradable = v3 && (baseIsWeth || quoteIsWeth);
+function routeOf(p: DsPair): RouteKind | undefined {
+  const labels = (p.labels ?? []).map((l) => l.toLowerCase());
+  if (p.dexId === 'uniswap' && labels.includes('v4')) return 'uniswap-v4';
+  if (p.dexId === 'uniswap' && labels.includes('v3')) return 'uniswap-v3';
+  if (p.dexId === 'ramses' && (labels.includes('v3') || labels.includes('cl'))) return 'ramses-v3';
+  return undefined;
+}
+
+function toMarket(c: AppConfig, p: DsPair): Market | null {
+  const w = (c.weth ?? ZERO).toLowerCase();
+  const isHype = (a: string) => a.toLowerCase() === w || a.toLowerCase() === ZERO;
+  const baseIsHype = isHype(p.baseToken.address);
+  const quoteIsHype = isHype(p.quoteToken.address);
+  const t = baseIsHype ? p.quoteToken : p.baseToken;
+  if (isHype(t.address)) return null;
+  const route = routeOf(p);
+  // Native HYPE pools only exist on Uniswap v4; elsewhere HYPE trades as WHYPE.
+  const nativeOk = route === 'uniswap-v4' || !(p.baseToken.address === ZERO || p.quoteToken.address === ZERO);
+  const tradable = !!route && !!c.routes?.[route] && (baseIsHype || quoteIsHype) && nativeOk;
   return {
     pair: p.pairAddress as Address,
     token: t.address as Address,
     symbol: t.symbol,
     name: t.name,
-    priceUsd: baseIsWeth ? undefined : p.priceUsd ? Number(p.priceUsd) : undefined,
-    change24h: baseIsWeth ? undefined : p.priceChange?.h24,
+    priceUsd: baseIsHype ? undefined : p.priceUsd ? Number(p.priceUsd) : undefined,
+    change24h: baseIsHype ? undefined : p.priceChange?.h24,
     volume24h: p.volume?.h24,
     liquidityUsd: p.liquidity?.usd,
     marketCap: p.marketCap ?? p.fdv,
     imageUrl: p.info?.imageUrl,
-    dex: `${p.dexId}${p.labels?.length ? ` ${p.labels.join('/')}` : ''}`,
+    dex: route ? DEX_NAMES[route] : `${p.dexId}${p.labels?.length ? ` ${p.labels.join('/')}` : ''}`,
+    route,
     tradable,
-    why: tradable ? undefined : !(baseIsWeth || quoteIsWeth) ? 'not paired with HYPE' : 'not a Uniswap v3 pool yet',
+    why: tradable ? undefined : !(baseIsHype || quoteIsHype) ? 'not paired with HYPE' : `${p.dexId} pools are not supported yet`,
   };
 }
 
@@ -75,13 +89,17 @@ function dedupe(ms: Market[]): Market[] {
   return [...best.values()];
 }
 
+async function pairsFor(c: AppConfig, token: string): Promise<DsPair[]> {
+  const r = await fetch(`${DS}/token-pairs/v1/${c.dexscreener}/${token}`);
+  if (!r.ok) throw new Error('Market data is unavailable right now.');
+  return (await r.json()) as DsPair[];
+}
+
 export async function trending(c: AppConfig): Promise<Market[]> {
   if (!c.dexscreener) return localMarkets(c);
-  const weth = c.swap!.weth!;
-  const r = await fetch(`${DS}/token-pairs/v1/${c.dexscreener}/${weth}`);
-  if (!r.ok) throw new Error('Market data is unavailable right now.');
-  const pairs = (await r.json()) as DsPair[];
-  return dedupe(pairs.filter((p) => p.chainId === c.dexscreener).map((p) => toMarket(p, weth)).filter((m): m is Market => !!m))
+  // Uniswap v4 pools quote native HYPE (0x0); the rest quote WHYPE.
+  const [wrapped, native] = await Promise.all([pairsFor(c, c.weth!), pairsFor(c, ZERO).catch(() => [])]);
+  return dedupe([...wrapped, ...native].filter((p) => p.chainId === c.dexscreener).map((p) => toMarket(c, p)).filter((m): m is Market => !!m))
     .sort((a, b) => (b.volume24h ?? 0) - (a.volume24h ?? 0))
     .slice(0, 40);
 }
@@ -93,7 +111,6 @@ export async function search(c: AppConfig, q: string): Promise<Market[]> {
     const s = q.toLowerCase();
     return localMarkets(c).filter((m) => m.symbol.toLowerCase().includes(s) || m.token.toLowerCase() === s);
   }
-  const weth = c.swap!.weth!;
   const url = /^0x[0-9a-fA-F]{40}$/.test(q)
     ? `${DS}/token-pairs/v1/${c.dexscreener}/${q}`
     : `${DS}/latest/dex/search?q=${encodeURIComponent(q)}`;
@@ -101,7 +118,7 @@ export async function search(c: AppConfig, q: string): Promise<Market[]> {
   if (!r.ok) throw new Error('Search is unavailable right now.');
   const j = await r.json();
   const pairs = (Array.isArray(j) ? j : j.pairs ?? []) as DsPair[];
-  return dedupe(pairs.filter((p) => p.chainId === c.dexscreener).map((p) => toMarket(p, weth)).filter((m): m is Market => !!m))
+  return dedupe(pairs.filter((p) => p.chainId === c.dexscreener).map((p) => toMarket(c, p)).filter((m): m is Market => !!m))
     .sort((a, b) => Number(b.tradable) - Number(a.tradable) || (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0))
     .slice(0, 40);
 }
@@ -110,7 +127,7 @@ export async function search(c: AppConfig, q: string): Promise<Market[]> {
 function localMarkets(c: AppConfig): Market[] {
   return c.tokens
     .filter((t) => t.address !== ZERO)
-    .map((t) => ({ pair: '' as Address, token: t.address, symbol: t.symbol, name: t.symbol, dex: 'mock DEX', tradable: true }));
+    .map((t) => ({ pair: '' as Address, token: t.address, symbol: t.symbol, name: t.symbol, dex: 'mock DEX', route: 'mock' as const, tradable: true }));
 }
 
 export function chartUrl(c: AppConfig, m: Market): string | null {
@@ -121,9 +138,10 @@ export function chartUrl(c: AppConfig, m: Market): string | null {
 
 // ---------------------------------------------------------------- on-chain
 
-const poolAbi = [{ type: 'function', name: 'fee', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint24' }] }] as const;
 const mockAbi = [{ type: 'function', name: 'price', stateMutability: 'view', inputs: [{ type: 'address' }, { type: 'address' }, { type: 'uint256' }], outputs: [{ type: 'uint256' }] }] as const;
-const quoterAbi = [{
+const poolFeeAbi = [{ type: 'function', name: 'fee', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint24' }] }] as const;
+const tickSpacingAbi = [{ type: 'function', name: 'tickSpacing', stateMutability: 'view', inputs: [], outputs: [{ type: 'int24' }] }] as const;
+const v3QuoterAbi = [{
   type: 'function', name: 'quoteExactInputSingle', stateMutability: 'nonpayable',
   inputs: [{ type: 'tuple', components: [
     { name: 'tokenIn', type: 'address' }, { name: 'tokenOut', type: 'address' }, { name: 'amountIn', type: 'uint256' },
@@ -131,13 +149,55 @@ const quoterAbi = [{
   ] }],
   outputs: [{ name: 'amountOut', type: 'uint256' }, { type: 'uint160' }, { type: 'uint32' }, { type: 'uint256' }],
 }] as const;
+// Ramses QuoterV2: Uniswap's, with tick spacing in place of the fee (selector 0x9e7defe6, checked on Elysium).
+const ramsesQuoterAbi = [{
+  type: 'function', name: 'quoteExactInputSingle', stateMutability: 'nonpayable',
+  inputs: [{ type: 'tuple', components: [
+    { name: 'tokenIn', type: 'address' }, { name: 'tokenOut', type: 'address' }, { name: 'amountIn', type: 'uint256' },
+    { name: 'tickSpacing', type: 'int24' }, { name: 'sqrtPriceLimitX96', type: 'uint160' },
+  ] }],
+  outputs: [{ name: 'amountOut', type: 'uint256' }, { type: 'uint160' }, { type: 'uint32' }, { type: 'uint256' }],
+}] as const;
+const poolKeyType = { type: 'tuple', components: [
+  { name: 'currency0', type: 'address' }, { name: 'currency1', type: 'address' }, { name: 'fee', type: 'uint24' },
+  { name: 'tickSpacing', type: 'int24' }, { name: 'hooks', type: 'address' },
+] } as const;
+const v4QuoterAbi = [{
+  type: 'function', name: 'quoteExactInputSingle', stateMutability: 'nonpayable',
+  inputs: [{ type: 'tuple', name: 'params', components: [
+    { name: 'poolKey', ...poolKeyType }, { name: 'zeroForOne', type: 'bool' }, { name: 'exactAmount', type: 'uint128' }, { name: 'hookData', type: 'bytes' },
+  ] }],
+  outputs: [{ name: 'amountOut', type: 'uint256' }, { name: 'gasEstimate', type: 'uint256' }],
+}] as const;
+const initializeEvent = parseAbiItem(
+  'event Initialize(bytes32 indexed id, address indexed currency0, address indexed currency1, uint24 fee, int24 tickSpacing, address hooks, uint160 sqrtPriceX96, int24 tick)',
+);
 
-const feeCache = new Map<string, number>();
-export async function poolFee(pc: PublicClient, m: Market): Promise<number> {
-  if (!m.pair) return 0;
-  const k = m.pair.toLowerCase();
-  if (!feeCache.has(k)) feeCache.set(k, Number(await pc.readContract({ address: m.pair, abi: poolAbi, functionName: 'fee' })));
-  return feeCache.get(k)!;
+export interface PoolKey { currency0: Address; currency1: Address; fee: number; tickSpacing: number; hooks: Address }
+
+const infoCache = new Map<string, number | PoolKey>();
+/** Uniswap v3 fee tier, Ramses tick spacing, or Uniswap v4 pool key (from the pool's Initialize event). */
+async function poolInfo(pc: PublicClient, r: RouteConfig, m: Market): Promise<number | PoolKey> {
+  const k = `${m.route}:${m.pair.toLowerCase()}`;
+  if (!infoCache.has(k)) {
+    if (m.route === 'uniswap-v3') {
+      infoCache.set(k, Number(await pc.readContract({ address: m.pair, abi: poolFeeAbi, functionName: 'fee' })));
+    } else if (m.route === 'ramses-v3') {
+      infoCache.set(k, Number(await pc.readContract({ address: m.pair, abi: tickSpacingAbi, functionName: 'tickSpacing' })));
+    } else if (m.route === 'uniswap-v4') {
+      const logs = await pc.getLogs({ address: r.poolManager!, event: initializeEvent, args: { id: m.pair as Hex }, fromBlock: 0n, toBlock: 'latest' });
+      const a = logs[0]?.args;
+      if (!a) throw new Error('This Uniswap v4 pool was not found on-chain.');
+      infoCache.set(k, { currency0: a.currency0!, currency1: a.currency1!, fee: Number(a.fee), tickSpacing: Number(a.tickSpacing), hooks: a.hooks! });
+    }
+  }
+  return infoCache.get(k)!;
+}
+
+/** For a v4 pool: the pool currency that carries the vault's token (native HYPE is 0x0 or WHYPE). */
+function v4Currency(c: AppConfig, key: PoolKey, token: Address): Address {
+  if (token !== ZERO) return token;
+  return key.currency0 === ZERO ? ZERO : (c.weth as Address);
 }
 
 const metaCache = new Map<string, { symbol: string; decimals: number }>();
@@ -155,6 +215,12 @@ export async function tokenMeta(pc: PublicClient, c: AppConfig, token: Address, 
   return metaCache.get(k)!;
 }
 
+function routeCfg(c: AppConfig, m: Market): RouteConfig {
+  const r = m.route && m.route !== 'mock' ? c.routes?.[m.route] : undefined;
+  if (!r) throw new Error('This market cannot be traded privately yet.');
+  return r;
+}
+
 /** Output for `amountIn` after the vault's swap fee, through the market's pool (or the mock DEX). */
 export async function terminalQuote(
   pc: PublicClient,
@@ -163,29 +229,51 @@ export async function terminalQuote(
   side: 'buy' | 'sell',
   amountIn: bigint,
 ): Promise<bigint> {
-  const s = c.swap!;
   const net = amountIn - (amountIn * BigInt(c.swapFeeBps)) / 10_000n;
   const tokenIn = side === 'buy' ? ZERO : m.token;
   const tokenOut = side === 'buy' ? m.token : ZERO;
-  if (s.kind === 'mock') {
+  if (m.route === 'mock') {
+    const s = c.swap!;
     const [num, den] = await Promise.all([0n, 1n].map((i) =>
       pc.readContract({ address: s.adapter, abi: mockAbi, functionName: 'price', args: [tokenIn, tokenOut, i] }),
     ));
     if (den === 0n) throw new Error('No market for this token on the local DEX.');
     return (net * num) / den;
   }
-  const w = (a: Address) => (a === ZERO ? s.weth! : a);
+  const r = routeCfg(c, m);
+  const info = await poolInfo(pc, r, m);
+  const w = (a: Address) => (a === ZERO ? (c.weth as Address) : a);
+  if (m.route === 'uniswap-v3') {
+    const { result } = await pc.simulateContract({
+      address: r.quoter, abi: v3QuoterAbi, functionName: 'quoteExactInputSingle',
+      args: [{ tokenIn: w(tokenIn), tokenOut: w(tokenOut), amountIn: net, fee: info as number, sqrtPriceLimitX96: 0n }],
+    });
+    return result[0];
+  }
+  if (m.route === 'ramses-v3') {
+    const { result } = await pc.simulateContract({
+      address: r.quoter, abi: ramsesQuoterAbi, functionName: 'quoteExactInputSingle',
+      args: [{ tokenIn: w(tokenIn), tokenOut: w(tokenOut), amountIn: net, tickSpacing: info as number, sqrtPriceLimitX96: 0n }],
+    });
+    return result[0];
+  }
+  const key = info as PoolKey;
+  const cin = v4Currency(c, key, tokenIn);
   const { result } = await pc.simulateContract({
-    address: s.quoter!, abi: quoterAbi, functionName: 'quoteExactInputSingle',
-    args: [{ tokenIn: w(tokenIn), tokenOut: w(tokenOut), amountIn: net, fee: await poolFee(pc, m), sqrtPriceLimitX96: 0n }],
+    address: r.quoter, abi: v4QuoterAbi, functionName: 'quoteExactInputSingle',
+    args: [{ poolKey: key, zeroForOne: cin.toLowerCase() === key.currency0.toLowerCase(), exactAmount: net, hookData: '0x' }],
   });
   return result[0];
 }
 
-/** The adapter's route data for this market: the pool's fee tier (none for the mock DEX). */
-export async function terminalRoute(pc: PublicClient, c: AppConfig, m: Market): Promise<Hex> {
-  if (c.swap?.kind !== 'uniswap-v3') return '0x';
-  return encodeAbiParameters([{ type: 'uint24' }], [await poolFee(pc, m)]);
+/** The vault adapter and its route data for this market. */
+export async function terminalRoute(pc: PublicClient, c: AppConfig, m: Market): Promise<{ adapter: Address; data: Hex }> {
+  if (m.route === 'mock') return { adapter: c.swap!.adapter, data: '0x' };
+  const r = routeCfg(c, m);
+  const info = await poolInfo(pc, r, m);
+  if (m.route === 'uniswap-v3') return { adapter: r.adapter, data: encodeAbiParameters([{ type: 'uint24' }], [info as number]) };
+  if (m.route === 'ramses-v3') return { adapter: r.adapter, data: encodeAbiParameters([{ type: 'int24' }], [info as number]) };
+  return { adapter: r.adapter, data: encodeAbiParameters([poolKeyType], [info as PoolKey]) };
 }
 
 export const usd = (n?: number) =>

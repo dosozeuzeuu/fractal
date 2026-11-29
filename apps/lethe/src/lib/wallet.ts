@@ -44,11 +44,12 @@ const CHAIN_PARAMS: Record<number, { chainName: string; rpcUrls: string[]; block
   10: { chainName: 'OP Mainnet', rpcUrls: ['https://mainnet.optimism.io'], blockExplorerUrls: ['https://optimistic.etherscan.io'] },
   8453: { chainName: 'Base', rpcUrls: ['https://mainnet.base.org'], blockExplorerUrls: ['https://basescan.org'] },
   42161: { chainName: 'Arbitrum One', rpcUrls: ['https://arb1.arbitrum.io/rpc'], blockExplorerUrls: ['https://arbiscan.io'] },
+  999: { chainName: 'HyperEVM', rpcUrls: ['https://rpc.hyperliquid.xyz/evm'], blockExplorerUrls: ['https://hyperevmscan.io'] },
 };
 
 /**
- * Sends one transaction from the connected wallet on another chain (a bridge deposit), then switches
- * the wallet back to Elysium. Returns the transaction hash.
+ * Sends one transaction from the connected wallet on another chain (a HyperEVM bridge deposit or
+ * claim), then switches the wallet back to Elysium. Returns the transaction hash.
  */
 export async function sendOnChain(
   c: AppConfig,

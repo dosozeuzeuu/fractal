@@ -13,6 +13,9 @@ import {Poseidon2Sponge} from "../src/Poseidon2Sponge.sol";
 import {HonkVerifier} from "../src/verifier/HonkVerifier.sol";
 import {IVerifier} from "../src/interfaces/IVerifier.sol";
 import {IPoseidon2, IPoseidon2Sponge} from "../src/interfaces/IPoseidon2.sol";
+import {RamsesV3Adapter, IRamsesSwapRouter, IWETHLike} from "../src/adapters/RamsesV3Adapter.sol";
+import {UniswapV4Adapter, IPoolManagerV4, IWETHv4} from "../src/adapters/UniswapV4Adapter.sol";
+import {OrbitBridgeAdapter} from "../src/adapters/OrbitBridgeAdapter.sol";
 import {UniswapV3Adapter, ISwapRouter02, IWETH} from "../src/adapters/UniswapV3Adapter.sol";
 import {MockERC20} from "../test/mocks/MockERC20.sol";
 import {MockSwapAdapter} from "../test/mocks/MockSwapAdapter.sol";
@@ -50,6 +53,8 @@ contract Deploy is Script {
     uint256 constant ELYSIUM_CHAIN_ID = 99901;
     address constant ELYSIUM_SWAP_ROUTER02 = 0x2d01411773c8C24805306E89A41F7855C3c4Fe65;
     address constant ELYSIUM_WHYPE = 0xbA876237B0F021A6c6D852d6c26E107997cC5E81;
+    address constant ELYSIUM_RAMSES_ROUTER = 0x0B4478e810D48B5882D4019D435A2f864Bab4F39;
+    address constant ELYSIUM_POOL_MANAGER = 0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1;
 
     struct Out {
         address vault;
@@ -64,6 +69,9 @@ contract Deploy is Script {
         address depositHandler;
         address spokePool;
         address weth;
+        address ramsesAdapter;
+        address v4Adapter;
+        address orbitAdapter;
     }
 
     function run() external {
@@ -160,6 +168,15 @@ contract Deploy is Script {
                 address(new AcrossDepositHandler(o.spokePool, IWETH9(o.weth), IShieldVault(o.vault)));
             vault.setSwapAdapter(o.bridgeAdapter, true, true);
         }
+        // Elysium: Ramses and Uniswap v4 for the terminal, and the private bridge to HyperEVM.
+        if (block.chainid == ELYSIUM_CHAIN_ID) {
+            o.ramsesAdapter = address(new RamsesV3Adapter(IRamsesSwapRouter(ELYSIUM_RAMSES_ROUTER), IWETHLike(ELYSIUM_WHYPE), o.vault));
+            vault.setSwapAdapter(o.ramsesAdapter, true, false);
+            o.v4Adapter = address(new UniswapV4Adapter(IPoolManagerV4(ELYSIUM_POOL_MANAGER), IWETHv4(ELYSIUM_WHYPE), o.vault));
+            vault.setSwapAdapter(o.v4Adapter, true, false);
+            o.orbitAdapter = address(new OrbitBridgeAdapter(o.vault));
+            vault.setSwapAdapter(o.orbitAdapter, true, true);
+        }
         if (vm.envOr("AUTO_LIST", true)) vault.setSwapAdapter(address(0), true, false);
         if (block.chainid == ROBINHOOD_CHAIN_ID) vault.setToken(ROBINHOOD_USDG, true, 30_000e6, 0);
         if (admin != deployer) {
@@ -186,6 +203,9 @@ contract Deploy is Script {
         vm.serializeAddress(j, "depositHandler", o.depositHandler);
         vm.serializeAddress(j, "spokePool", o.spokePool);
         vm.serializeAddress(j, "weth", o.weth);
+        vm.serializeAddress(j, "ramsesAdapter", o.ramsesAdapter);
+        vm.serializeAddress(j, "v4Adapter", o.v4Adapter);
+        vm.serializeAddress(j, "orbitAdapter", o.orbitAdapter);
         vm.serializeBool(j, "devVerifier", devVerifier);
         string memory json = vm.serializeAddress(j, "vault", o.vault);
         vm.writeJson(json, string.concat("deployments/", vm.toString(block.chainid), ".json"));

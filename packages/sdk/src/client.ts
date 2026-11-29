@@ -920,6 +920,20 @@ export class PrivacyClient {
     return encodeAbiParameters([{ type: 'uint256' }, { type: 'bytes' }], [stub, ciphertext]);
   }
 
+  /**
+   * The arguments of `vault.shield(stub, ciphertext)` for a new note of this wallet worth exactly
+   * `amount` ETH, for a deposit that reaches the vault some other way (e.g. an Orbit retryable ticket
+   * from the parent chain). The note only matches if the vault receives exactly `amount`.
+   */
+  shieldArgs(amount: bigint): { stub: bigint; ciphertext: Hex } {
+    if (amount <= 0n || amount >= MAX_AMOUNT) throw new Error('amount out of range');
+    const owner = this.selfKeys();
+    const { rho, r } = newSecrets();
+    const stub = noteStub(owner.opk, rho, r);
+    const ciphertext = bytesToHex(encryptNote(owner.viewKey, plaintext({ rho, r, amount, token: ETH, kind: NoteKind.Received })));
+    return { stub, ciphertext };
+  }
+
   /** Funds a payment link. Returns the link seed; share it as `/claim#<base64url(seed)>`. */
   async createLink(amount: bigint, mode: SubmitMode, token: Address = ETH): Promise<{ seed: Uint8Array; hash: Hex }> {
     const p = await this.prepare({ token, link: { amount }, mode });
