@@ -42,7 +42,7 @@ function useStats() {
   return { cfg, stats };
 }
 
-const MARQUEE = ['shield', 'シールド', 'send', 'ソウキン', 'swap', 'スワップ', 'withdraw', 'ヒキダシ', 'link', 'リンク'];
+const MARQUEE = ['shield', 'シールド', 'send', 'ソウキン', 'trade', 'ターミナル', 'bridge', 'ブリッジ', 'withdraw', 'ヒキダシ', 'link', 'リンク'];
 
 export default function Landing() {
   const { cfg, stats } = useStats();
@@ -61,6 +61,7 @@ export default function Landing() {
             <a href="#demo">What stays private</a>
             <a href="#stack">Under the hood</a>
             <a href="#faq">Questions</a>
+            <a href="/terminal">Terminal</a>
           </nav>
           <a className="btn" href="/app">Open app</a>
         </header>
@@ -69,12 +70,12 @@ export default function Landing() {
           <p className="hero-kicker">private money on robinhood chain</p>
           <Scramble as="h1" text="Hide in the pattern." />
           <p className="lede">
-            Hold, send, swap and withdraw ETH and tokens from a private balance. The chain checks a
+            Hold, send, trade, bridge and withdraw ETH and tokens from a private balance. The chain checks a
             zero-knowledge proof made in your browser, and never learns who paid whom.
           </p>
           <div className="hero-actions">
             <a className="btn" href="/app">Open the app</a>
-            <a className="btn ghost" href="#demo">See it hide a payment</a>
+            <a className="btn ghost" href="/terminal">Open the terminal</a>
           </div>
         </div>
         <aside className="hero-hud" aria-label="Vault status">
@@ -82,16 +83,16 @@ export default function Landing() {
           {preview || !stats ? (
             <>
               <div className="row"><span className="k">network</span><span>Robinhood Chain</span></div>
-              <div className="row"><span className="k">vault</span><span>{preview ? 'testnet soon' : 'connecting'}</span></div>
+              <div className="row"><span className="k">vault</span><span className="live">{preview ? 'opening soon' : 'live · beta'}</span></div>
               <div className="row"><span className="k">circuit</span><span>91,187 gates</span></div>
               <div className="row"><span className="k">proof</span><span>~4 s, in browser</span></div>
             </>
           ) : (
             <>
-              <div className="row"><span className="k">network</span><span>{cfg?.name}</span></div>
+              <div className="row"><span className="k">vault</span><span className="live">live · beta</span></div>
               <div className="row"><span className="k">eth shielded</span><span>{stats.eth}</span></div>
               <div className="row"><span className="k">notes</span><span>{stats.notes}</span></div>
-              <div className="row"><span className="k">block</span><span>{stats.block}</span></div>
+              <div className="row"><span className="k">network</span><span>{cfg?.name}</span></div>
             </>
           )}
         </aside>
@@ -134,6 +135,18 @@ export default function Landing() {
                 <span className="ep-label">episode 4</span>
                 <h3>Withdraw</h3>
                 <p>To any address, whenever you like.</p>
+              </article>
+              <article className="panel invert ep-6">
+                <span className="ep-label" style={{ color: '#555' }}>episode 5</span>
+                <h3>Private terminal</h3>
+                <p>Buy and sell any Robinhood Chain token with a Uniswap v3 pool, with live charts. On-chain, the buyer is the vault. Nobody can see which wallets are buying.</p>
+                <a className="ep-link" href="/terminal">Open the terminal</a>
+              </article>
+              <article className="panel tone ep-7">
+                <span className="ep-label">episode 6</span>
+                <h3>Private bridge</h3>
+                <p>Bring ETH in from Ethereum, Base, Arbitrum or Optimism straight into your private balance, or send it out to any address. Through Across.</p>
+                <span className="ep-sfx" aria-hidden="true">ビュン</span>
               </article>
               <article className="panel ep-5">
                 <span className="ep-label">side stories</span>
@@ -186,6 +199,7 @@ export default function Landing() {
                 <li><span className="k">Wallet signature</span><span className="v">Every spend carries your wallet’s signature, checked inside the proof. Someone who learns your viewing key still can’t move your funds.</span></li>
                 <li><span className="k">One sign-in</span><span className="v">Your privacy keys come from a single wallet signature. Same wallet, same keys, on any device. No new seed phrase.</span></li>
                 <li><span className="k">ERC-4337 gas</span><span className="v">With a bundler, gas is paid from your private ETH, so your address never appears on a private action.</span></li>
+                <li><span className="k">Across</span><span className="v">The private bridge. Deposits from other chains land as a note in your balance; bridge-outs are paid by the vault, never your wallet. If a bridge-out can’t be filled, the full amount returns as a note.</span></li>
                 <li><span className="k">Uniswap v3</span><span className="v">Private swaps route through Uniswap on Robinhood Chain. If a swap can’t meet your minimum, the full amount returns to your balance.</span></li>
                 <li><span className="k">Guardrails</span><span className="v">Withdrawals above a threshold wait 24 hours. A guardian can pause spending or hold a withdrawal in that window, and the vault is upgradeable. All of it happens on-chain, in public.</span></li>
               </ul>
@@ -202,8 +216,8 @@ export default function Landing() {
             <div className="page fee-grid">
               <div className="panel"><span className="ep-label">shield</span><p className="big">0%</p></div>
               <div className="panel"><span className="ep-label">send, links</span><p className="big">0%</p></div>
-              <div className="panel tone"><span className="ep-label">private swap</span><p className="big">{swapFee}%</p><p className="muted" style={{ fontSize: 14 }}>plus the DEX fee</p></div>
-              <div className="panel invert"><span className="ep-label" style={{ color: '#555' }}>withdraw</span><p className="big">1%</p></div>
+              <div className="panel tone"><span className="ep-label">private swap</span><p className="big">{swapFee}%</p><p className="muted" style={{ fontSize: 14 }}>swaps and terminal trades, plus the DEX fee</p></div>
+              <div className="panel invert"><span className="ep-label" style={{ color: '#555' }}>withdraw, bridge out</span><p className="big">1%</p></div>
             </div>
           </div>
         </section>
@@ -225,7 +239,7 @@ export default function Landing() {
               </details>
               <details>
                 <summary>Is it audited?</summary>
-                <p>Not yet. fractal will launch as a beta with a deposit cap. Only deposit what you can afford to lose until an independent audit of the circuit and contracts is published.</p>
+                <p>Not yet. fractal is live as a beta with a deposit cap. Only deposit what you can afford to lose until an independent audit of the circuit and contracts is published.</p>
               </details>
               <details>
                 <summary>What happens if a swap’s price moves?</summary>
@@ -252,6 +266,8 @@ export default function Landing() {
         <div className="wrap">
           <Brand />
           <a href="/app">App</a>
+          <a href="/terminal">Terminal</a>
+          <a href="/app#bridge">Bridge</a>
           <a href="/receipt">Check a receipt</a>
           <p>Beta software, unaudited. Not affiliated with Robinhood. Privacy tools may be restricted where you live; you are responsible for following your local laws.</p>
         </div>

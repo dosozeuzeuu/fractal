@@ -16,11 +16,12 @@ else
   rm -f apps/web/public/config.json
   (cd apps/web && VITE_PREVIEW=1 npx vite build)
 fi
-(cd apps/site && npx vite build)
 mkdir -p dist
 cp -R apps/web/dist/. dist/
 mv dist/index.html dist/app.html
-# Site last: its index.html becomes /, its public files (favicon, deploy.html) sit beside it.
-cp -R apps/site/dist/. dist/
-test -f dist/deploy.html && test -f dist/app.html
+# The app's own index (black-and-white landing at /, app pages by path) serves every page.
+# From the anime site only the wallet deploy page is kept.
+cp dist/app.html dist/index.html
+cp apps/site/public/deploy.html dist/deploy.html
+test -f dist/deploy.html && test -f dist/app.html && test -f dist/index.html
 echo "dist ready: $(du -sh dist | cut -f1)"

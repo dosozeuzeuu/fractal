@@ -133,6 +133,11 @@ section.block { padding: 110px 0 40px; }
 .episodes .ep-3 { grid-column: span 4; }
 .episodes .ep-4 { grid-column: span 2; }
 .episodes .ep-5 { grid-column: span 6; min-height: 0; }
+.episodes .ep-6, .episodes .ep-7 { grid-column: span 3; }
+.episodes .ep-link { margin-top: auto; color: var(--lime, #a6ff00); font-weight: 600; text-decoration: none; }
+.episodes .ep-link:hover { text-decoration: underline; }
+.hero-hud .live { color: var(--lime, #a6ff00); }
+.hero-hud .live::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--lime, #a6ff00); box-shadow: 0 0 10px var(--lime, #a6ff00); vertical-align: 1px; }
 @media (max-width: 860px) { .episodes { grid-template-columns: 1fr; } .episodes .panel { grid-column: auto !important; min-height: 0; } }
 .ep-label { font: 400 14px/1 var(--pixel); color: var(--grey); }
 .panel h3 { font: 700 clamp(24px, 2.4vw, 32px)/1.05 var(--display); letter-spacing: -0.03em; color: var(--white); margin: 0; }
