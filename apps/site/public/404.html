@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>Page not found · fractal</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<style>
+  :root { --lime: #a6ff00; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: #d4d4d4; font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { min-height: 100%; display: grid; place-items: center; padding: 32px 16px; position: relative; overflow: hidden; }
+  .lines { position: absolute; inset: 0; background: repeating-conic-gradient(from 0deg at 50% 46%, rgba(255,255,255,.12) 0deg .45deg, transparent .45deg 3deg);
+    -webkit-mask-image: radial-gradient(circle at 50% 46%, transparent 0, transparent 160px, #000 620px); mask-image: radial-gradient(circle at 50% 46%, transparent 0, transparent 160px, #000 620px); }
+  .box { position: relative; text-align: center; max-width: 560px; }
+  svg { width: 96px; height: 96px; display: block; margin: 0 auto 28px; }
+  .code { font: 900 clamp(72px, 18vw, 150px)/0.9 system-ui, sans-serif; letter-spacing: -0.05em; color: #fff; margin: 0; position: relative; display: inline-block; }
+  .code::after { content: ''; position: absolute; left: -6%; right: -6%; top: 52%; height: 6px; background: var(--lime); transform: rotate(-8deg); }
+  h1 { color: #fff; font-size: 26px; margin: 26px 0 8px; }
+  p { margin: 0 0 30px; }
+  .jp { color: var(--lime); letter-spacing: .2em; font-size: 15px; margin: 0 0 6px; }
+  a.btn { display: inline-block; background: #fff; color: #000; font-weight: 700; padding: 13px 22px; text-decoration: none; clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); margin: 0 6px 10px; }
+  a.btn.ghost { background: #000; color: #fff; outline: 1.5px solid #fff; outline-offset: -1.5px; clip-path: none; }
+  a.btn:focus-visible { outline: 3px solid var(--lime); outline-offset: 3px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="lines" aria-hidden="true"></div>
+  <div class="box">
+    <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path id="tri" fill="#fff" d=""/></svg>
+    <p class="code">404</p>
+    <p class="jp" aria-hidden="true">迷子</p>
+    <h1>This page is hiding too well.</h1>
+    <p>The address doesn’t match any page on fractal. Check the link, or head back.</p>
+    <a class="btn" href="/">Back to fractal</a>
+    <a class="btn ghost" href="/app">Open the app</a>
+  </div>
+</main>
+<script>
+  let d = ''; for (let y = 0; y < 16; y++) for (let x = 0; x <= y; x++) if ((x & (y - x)) === 0) d += 'M' + (x + (15 - y) / 2) + ' ' + y + 'h1v1h-1z';
+  document.getElementById('tri').setAttribute('d', d);
+</script>
+</body>
+</html>
