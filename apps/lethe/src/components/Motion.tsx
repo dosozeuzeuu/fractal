@@ -17,8 +17,13 @@ export function useLandingMotion(root: RefObject<HTMLElement | null>) {
       return;
     }
 
+    // The hero's words surface on load, not on scroll.
+    const heroMist = el.querySelectorAll<HTMLElement>('.l-hero .mist');
+    const first = requestAnimationFrame(() => requestAnimationFrame(() => heroMist.forEach((m) => m.classList.add('is-in'))));
+    let fired = false;
     const io = new IntersectionObserver(
       (entries) => {
+        fired = true;
         for (const e of entries) {
           if (e.isIntersecting) {
             e.target.classList.add('is-in');
@@ -29,6 +34,8 @@ export function useLandingMotion(root: RefObject<HTMLElement | null>) {
       { rootMargin: '0px 0px -12% 0px', threshold: 0.08 },
     );
     targets.forEach((t) => io.observe(t));
+    // If the observer never reports (an unusual browser or embed), show everything rather than hide it.
+    const safety = window.setTimeout(() => { if (!fired) targets.forEach((t) => t.classList.add('is-in')); }, 6000);
 
     const lenis = new Lenis({ duration: 1.25, easing: (t) => 1 - Math.pow(1 - t, 4), anchors: { offset: -84 } });
     const main = el.querySelector<HTMLElement>('main');
@@ -56,6 +63,8 @@ export function useLandingMotion(root: RefObject<HTMLElement | null>) {
     window.addEventListener('resize', update);
     return () => {
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(first);
+      window.clearTimeout(safety);
       window.removeEventListener('resize', update);
       io.disconnect();
       lenis.destroy();
