@@ -162,7 +162,7 @@ export default function Landing() {
             <h1 aria-label="Drink from Lethe. The chain forgets."><Mist lines={['Drink from Lethe.', 'The chain forgets.']} delay={350} /></h1>
             <p className="l-lede l-load" style={{ ['--i' as string]: 6 }}>
               Private money on Elysium. Shield HYPE, pay, trade and withdraw from a balance nobody can trace.
-              Every move is proven with zero knowledge, in your own browser.
+              Every move is proven with zero knowledge and post-quantum note encryption (X25519 + ML-KEM).
             </p>
             <div className="l-actions l-load" style={{ ['--i' as string]: 8 }}>
               <a className="btn" href="/app">Enter Lethe</a>
