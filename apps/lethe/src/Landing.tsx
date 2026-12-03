@@ -62,7 +62,7 @@ const MACHINE = [
   {
     t: 'Keys from one signature',
     d: [
-      'Turning Lethe on asks your wallet for one signature. From it Lethe derives a spending key, a nullifier key and an X25519 viewing key. No new seed phrase, and the same wallet recovers everything on any device.',
+      'Turning Lethe on asks your wallet for one signature. From it Lethe derives a spending key, a nullifier key and an X25519 viewing key. Lethe notes are encrypted with post-quantum cryptography, so your history stays private even against future quantum computers (X25519 + ML-KEM)',
       'Each move is also signed by your wallet as EIP-712 data under the name Lethe, and that signature is verified inside the proof. Leaked viewing keys can read, never spend.',
     ],
   },
