@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Brand } from './components/Logo';
 import { River } from './components/River';
 import { Mist, useLandingMotion } from './components/Motion';
+import { CrossingStage, Ferry, ForgetStream, Moon } from './components/Scenes';
 
 const STEPS = [
   {
@@ -127,6 +128,35 @@ const FAQ = [
   ['Can I prove a payment later?', 'Yes. Any payment can produce a receipt that proves that one transfer to a person you choose, without opening the rest of your history.'],
 ];
 
+/** The crossing: the steps on the left, and a stage on the right that acts out whichever step is in view. */
+function Crossing() {
+  const [active, setActive] = useState(0);
+  const items = useRef<(HTMLLIElement | null)[]>([]);
+  useEffect(() => {
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.step));
+    }, { rootMargin: '-45% 0px -45% 0px' });
+    items.current.forEach((el) => el && io.observe(el));
+    return () => io.disconnect();
+  }, []);
+  return (
+    <div className="l-cross">
+      <ol className="l-cross-list">
+        {STEPS.map((s, i) => (
+          <li key={s.n} data-step={i} ref={(el) => { items.current[i] = el; }} className={i === active ? 'on' : ''}>
+            <button type="button" onClick={() => setActive(i)} aria-pressed={i === active}>
+              <span className="l-num" aria-hidden="true">{s.n}</span>
+              <span className="l-cross-name">{s.name} <span className="l-gr" lang="grc">{s.gr}</span></span>
+            </button>
+            <p>{s.text}</p>
+          </li>
+        ))}
+      </ol>
+      <div className="l-cross-stage"><CrossingStage step={active} /></div>
+    </div>
+  );
+}
+
 export default function Landing() {
   const [scrolled, setScrolled] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -156,6 +186,7 @@ export default function Landing() {
       <main>
         <div className="l-current" aria-hidden="true"><span className="l-drop" /></div>
         <section className="l-hero">
+          <Moon />
           <River />
           <div className="l-wrap l-hero-body">
             <p className="l-greek l-load" aria-hidden="true">{'ΛΗΘΗ'.split('').map((ch, i) => <span key={i} style={{ ['--i' as string]: i }}>{ch}</span>)}</p>
@@ -197,15 +228,7 @@ export default function Landing() {
               <h2><Mist lines={['The crossing']} /></h2>
               <p className="l-sub" data-reveal>Four steps, from a public wallet to a private balance and back.</p>
             </header>
-            <ol className="l-steps" data-reveal>
-              {STEPS.map((s, i) => (
-                <li key={s.n} data-reveal style={{ ['--i' as string]: i + 1 }}>
-                  <span className="l-num" aria-hidden="true">{s.n}</span>
-                  <h3>{s.name} <span className="l-gr" lang="grc">{s.gr}</span></h3>
-                  <p>{s.text}</p>
-                </li>
-              ))}
-            </ol>
+            <Crossing />
           </div>
         </section>
 
@@ -248,6 +271,7 @@ export default function Landing() {
             <header className="l-head">
               <h2><Mist lines={['What the chain sees, and what it forgets']} /></h2>
             </header>
+            <div className="l-stream-wrap" data-reveal><ForgetStream /></div>
             <div className="l-table" role="table" aria-label="What is public and what is private" data-reveal>
               <div className="l-tr l-th" role="row"><span role="columnheader">Public on Elysium</span><span role="columnheader">Forgotten by Lethe</span></div>
               {SEEN.map(([a, b], i) => (
@@ -304,6 +328,7 @@ export default function Landing() {
         </section>
 
         <section className="l-final">
+          <Ferry />
           <div className="l-wrap">
             <p className="l-greek" aria-hidden="true" data-reveal>ΛΗΘΗ</p>
             <h2><Mist lines={['Cross the river.']} /></h2>
