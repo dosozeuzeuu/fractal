@@ -4,6 +4,27 @@ import { River } from './components/River';
 import { Mist, useLandingMotion } from './components/Motion';
 import { CrossingStage, Ferry, ForgetStream, Moon } from './components/Scenes';
 
+const TOKEN = {
+  symbol: 'LETHE',
+  address: '0x4dc6fb57cd7af23d928b2ab29bd4f43b300ea402',
+  explorer: 'https://elysium.kinetiq.xyz/explorer/address/0x4dc6fb57cd7af23d928b2ab29bd4f43b300ea402',
+};
+
+/** The token's contract address with a copy button. */
+function TokenCA({ compact = false }: { compact?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(TOKEN.address); setCopied(true); window.setTimeout(() => setCopied(false), 1600); } catch { /* clipboard blocked */ }
+  };
+  return (
+    <div className={`l-ca ${compact ? 'compact' : ''}`}>
+      <span className="l-ca-sym">${TOKEN.symbol}</span>
+      <code className="l-ca-addr">{compact ? `${TOKEN.address.slice(0, 6)}…${TOKEN.address.slice(-4)}` : TOKEN.address}</code>
+      <button type="button" className="l-ca-copy" onClick={copy} aria-label="Copy the LETHE contract address">{copied ? 'Copied' : 'Copy'}</button>
+    </div>
+  );
+}
+
 const STEPS = [
   {
     n: 'I',
@@ -176,6 +197,7 @@ export default function Landing() {
             <a href="#crossing">How it works</a>
             <a href="#machine">The machine</a>
             <a href="#seen">What stays hidden</a>
+            <a href="#token">$LETHE</a>
             <a href="#faq">Questions</a>
             <a href="/terminal">Terminal</a>
           </nav>
@@ -199,6 +221,7 @@ export default function Landing() {
               <a className="btn" href="/app">Enter Lethe</a>
               <a className="btn ghost" href="#crossing">How it works</a>
             </div>
+            <div className="l-load" style={{ ['--i' as string]: 9 }}><TokenCA compact /></div>
           </div>
           <p className="l-myth l-wrap"><span className="l-load" style={{ ['--i' as string]: 11 }}>
             In the underworld, souls drank from the river Lethe and forgot everything they had been.
@@ -310,6 +333,20 @@ export default function Landing() {
               <div><span>Withdraw or bridge out</span><strong>1%</strong></div>
             </div>
             <p className="l-note">Gas is paid in HYPE, from your private balance when private gas is on.</p>
+          </div>
+        </section>
+
+        <section className="l-sec l-token" id="token">
+          <div className="l-wrap l-split">
+            <div>
+              <h2><Mist lines={['$LETHE']} /></h2>
+              <p className="l-prose-p" data-reveal>The main token of Lethe, live on Elysium. This is the only official contract address. Check it before you buy anything that claims to be LETHE.</p>
+            </div>
+            <div className="l-token-box" data-reveal>
+              <p className="l-token-label">Contract address on Elysium</p>
+              <TokenCA />
+              <a className="l-token-link" href={TOKEN.explorer} target="_blank" rel="noreferrer">View on the Elysium explorer</a>
+            </div>
           </div>
         </section>
 

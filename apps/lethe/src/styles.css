@@ -585,3 +585,16 @@ span.l-load { display: inline-block; }
   .l-cross-list p { margin-left: 0; }
   .l-stream { height: 160px; }
 }
+
+/* $LETHE contract address */
+.l-ca { display: inline-flex; align-items: center; gap: 14px; max-width: 100%; padding: 10px 10px 10px 16px; border: 1px solid rgba(154, 216, 207, 0.4); border-radius: 6px; background: rgba(12, 20, 22, 0.7); }
+.l-ca.compact { margin-top: 26px; }
+.l-ca-sym { font: 500 15px/1 var(--mono); color: var(--lethe); white-space: nowrap; }
+.l-ca-addr { font: 400 14px/1.3 var(--mono); color: var(--white); overflow-wrap: anywhere; }
+.l-ca-copy { flex: none; min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--white); font: 500 13px/1 var(--body); cursor: pointer; }
+.l-ca-copy:hover { border-color: var(--lethe); color: var(--lethe); }
+.l-token-box { display: flex; flex-direction: column; gap: 16px; align-items: flex-start; padding: 30px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.l-token-label { margin: 0; color: var(--grey); font-size: 14px; }
+.l-token-box .l-ca { width: 100%; justify-content: space-between; }
+.l-token-link { font-size: 15px; color: var(--lethe); }
+@media (max-width: 600px) { .l-token-box .l-ca { flex-wrap: wrap; } }
