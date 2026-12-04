@@ -1,0 +1,10 @@
+$schema: https://api.gitbook.com/gitbook-docs.yaml
+site:
+  title: Lethe
+  structure:
+    - type: space
+      key: lethe
+      title: Lethe Docs
+      path: docs
+      content:
+        directory: ./
