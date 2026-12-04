@@ -1,4 +1,4 @@
-// Relayer for Lethe Vault, the post-quantum wallet (a Vercel serverless function at /api/qwallet).
+// Relayer for Lethe Wallet, the post-quantum wallet (a Vercel serverless function at /api/qwallet).
 //
 // It submits actions that the owner signed with ML-DSA-44 in their browser. The owner signs a fee in
 // HYPE that the wallet pays to whoever submits the transaction, so the relayer is repaid on-chain and
@@ -84,14 +84,14 @@ export default async function handler(req, res) {
   const reply = (body) => res.status(200).send(JSON.stringify(body));
   if (req.method !== 'POST') return res.status(405).send(JSON.stringify({ ok: false, error: 'POST only' }));
   try {
-    if (!process.env.RELAYER_PRIVATE_KEY || !FACTORY || !VERIFIER) throw new Error('Lethe Vault is not switched on for this site yet.');
+    if (!process.env.RELAYER_PRIVATE_KEY || !FACTORY || !VERIFIER) throw new Error('Lethe Wallet is not switched on for this site yet.');
     const a = parse(typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {});
     if (a.deadline < BigInt(Math.floor(Date.now() / 1000)) + 60n) throw new Error('This signature has expired. Try again.');
 
     const publicClient = createPublicClient({ transport: http(RPC) });
     const account = privateKeyToAccount(process.env.RELAYER_PRIVATE_KEY);
 
-    // Only relay Lethe Vault wallets: either one the factory is about to create at this exact address,
+    // Only relay Lethe Wallets: either one the factory is about to create at this exact address,
     // or a deployed wallet bound to our verifier.
     let to;
     let data;
@@ -108,7 +108,7 @@ export default async function handler(req, res) {
       });
     } else {
       const v = await publicClient.readContract({ address: a.wallet, abi: walletAbi, functionName: 'verifier' }).catch(() => '0x');
-      if (String(v).toLowerCase() !== VERIFIER) throw new Error('not a Lethe Vault wallet');
+      if (String(v).toLowerCase() !== VERIFIER) throw new Error('not a Lethe Wallet');
       to = a.wallet;
       data = encodeFunctionData({ abi: walletAbi, functionName: 'execute', args: [a.calls, a.deadline, a.fee, a.pqSig, a.cosig] });
     }

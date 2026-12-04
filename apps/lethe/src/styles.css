@@ -599,7 +599,7 @@ span.l-load { display: inline-block; }
 .l-token-link { font-size: 15px; color: var(--lethe); }
 @media (max-width: 600px) { .l-token-box .l-ca { flex-wrap: wrap; } }
 
-/* Lethe Vault: the post-quantum wallet (/wallet). */
+/* Lethe Wallet: the post-quantum wallet (/wallet). */
 .vault-note { margin: 0 0 var(--gutter); padding: 11px 14px; border: 1px dashed var(--obol); color: var(--light); font-size: 14px; line-height: 1.5; }
 .vault .panel .vault-kicker { font: 500 13px/1 var(--mono); color: var(--lethe); margin: 0 0 12px; }
 .vault-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }

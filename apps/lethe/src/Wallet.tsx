@@ -76,7 +76,7 @@ export default function Wallet() {
       <header className="app-top">
         <Brand />
         <span className="spacer" />
-        <span className="tag">Lethe Vault</span>
+        <span className="tag">Lethe Wallet</span>
         {config && <span className="tag on">{config.name}</span>}
         {step === 'home' && (
           <button className="btn ghost" onClick={() => { setKeys(undefined); setStep('unlock'); }}>Lock</button>
@@ -89,7 +89,7 @@ export default function Wallet() {
 
       {config && !vault && (
         <div className="panel tone">
-          <h1>Lethe Vault is not live on {config.name} yet</h1>
+          <h1>Lethe Wallet is not live on {config.name} yet</h1>
           <p>The post-quantum wallet contracts are not deployed on this network. Check back soon.</p>
         </div>
       )}
@@ -266,7 +266,7 @@ function Unlock({ busy, onUnlock, onForget }: { busy: boolean; onUnlock: (pw: st
   const [pw, setPw] = useState('');
   return (
     <form className="panel tone" onSubmit={(e) => { e.preventDefault(); if (pw) onUnlock(pw); }}>
-      <h1>Unlock Lethe Vault</h1>
+      <h1>Unlock Lethe Wallet</h1>
       <label className="field">
         <span>Password</span>
         <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" autoFocus />

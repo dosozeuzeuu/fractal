@@ -1,4 +1,4 @@
-// Lethe Vault: the post-quantum wallet's client side.
+// Lethe Wallet: the post-quantum wallet's client side.
 //
 // Keys: a 24-word recovery phrase holds 32 bytes of entropy, used directly as the ML-DSA-44 key
 // generation seed (FIPS 204 KeyGen from a 32-byte seed). The phrase never leaves the browser; on this

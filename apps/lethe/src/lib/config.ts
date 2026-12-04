@@ -75,7 +75,7 @@ export interface AppConfig {
   routes?: Partial<Record<RouteKind, RouteConfig>>;
   /** Private bridge to and from the parent chain */
   orbit?: OrbitConfig;
-  /** Lethe Vault, the post-quantum wallet (absent until its contracts are deployed on this chain) */
+  /** Lethe Wallet, the post-quantum wallet (absent until its contracts are deployed on this chain) */
   qwallet?: QWalletConfig;
 }
 
