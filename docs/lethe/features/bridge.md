@@ -18,4 +18,4 @@ Tip: bridge out to a fresh HyperEVM address, and avoid sending the exact amount 
 
 ## Coming next
 
-Cross-chain routes beyond HyperEVM (Base, Arbitrum, Ethereum) and automatic claiming are on the [roadmap](../roadmap.md).
+Cross-chain routes beyond HyperEVM (Base, Arbitrum, Ethereum) and automatic claiming are on the [roadmap](../reference/roadmap.md).

@@ -26,5 +26,5 @@
 * [Security and what stays hidden](reference/security.md)
 * [Contracts](reference/contracts.md)
 * [$LETHE](reference/token.md)
-* [Roadmap](roadmap.md)
+* [Roadmap](reference/roadmap.md)
 * [FAQ](reference/faq.md)

@@ -1,7 +1,7 @@
 # Security and what stays hidden
 
 {% hint style="warning" %}
-Lethe is new and **has not been audited yet**. An audit is on the [roadmap](../roadmap.md). Only put in what you can afford to lose.
+Lethe is new and **has not been audited yet**. An audit is on the [roadmap](roadmap.md). Only put in what you can afford to lose.
 {% endhint %}
 
 ## What is hidden
@@ -28,11 +28,11 @@ Lethe is new and **has not been audited yet**. An audit is on the [roadmap](../r
 
 The vault (a UUPS upgradeable contract) has three roles, currently held by the Lethe team:
 
-| Role | Can | Cannot |
-| --- | --- | --- |
-| **Guardian** | Pause the vault; pause new deposits; stop or resume a held exit | Move or spend anyone's notes |
-| **Admin** | List tokens and set per-token caps and exit thresholds; allow swap and bridge adapters; set the trade fee (never above 1%); set the fee collector | Spend notes; raise the trade fee above 1%; change the 1% exit fee or the 24-hour hold |
-| **Upgrader** | Upgrade the vault's code | — |
+| Role         | Can                                                                                                                                               | Cannot                                                                                |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| **Guardian** | Pause the vault; pause new deposits; stop or resume a held exit                                                                                   | Move or spend anyone's notes                                                          |
+| **Admin**    | List tokens and set per-token caps and exit thresholds; allow swap and bridge adapters; set the trade fee (never above 1%); set the fee collector | Spend notes; raise the trade fee above 1%; change the 1% exit fee or the 24-hour hold |
+| **Upgrader** | Upgrade the vault's code                                                                                                                          | —                                                                                     |
 
 * Exits above 1,000 HYPE wait 24 hours, so a guardian has time to stop an exit that looks like an attack.
 * The vault holds at most 5,000 HYPE in total for now.
@@ -42,12 +42,12 @@ Because the vault can be upgraded, you are trusting the team holding the upgrade
 
 ## Cryptography
 
-| Part | Used |
-| --- | --- |
-| Proofs | Noir circuit, UltraHonk (Barretenberg), verified on-chain |
-| Hashes and tree | Poseidon2, 24-level Merkle tree |
-| Authorisation | EIP-712 wallet signature, checked inside the proof |
-| Note encryption | X25519 + HKDF + ChaCha20-Poly1305 |
+| Part               | Used                                                                             |
+| ------------------ | -------------------------------------------------------------------------------- |
+| Proofs             | Noir circuit, UltraHonk (Barretenberg), verified on-chain                        |
+| Hashes and tree    | Poseidon2, 24-level Merkle tree                                                  |
+| Authorisation      | EIP-712 wallet signature, checked inside the proof                               |
+| Note encryption    | X25519 + HKDF + ChaCha20-Poly1305                                                |
 | Post-quantum notes | ML-KEM-768 hybrid: planned, see [Note encryption](../how-it-works/encryption.md) |
 
 Found a problem? Please report it privately to the team on X before sharing it anywhere.
