@@ -9,3 +9,9 @@ site:
       default: true
       content:
         directory: ./
+    - type: space
+      key: space-1
+      title: Lethe Docs
+      path: lethe-docs
+      content:
+        directory: ./
