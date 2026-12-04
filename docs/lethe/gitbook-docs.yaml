@@ -6,5 +6,6 @@ site:
       key: lethe
       title: Lethe Docs
       path: docs
+      default: true
       content:
         directory: ./
