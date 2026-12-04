@@ -1,9 +1,5 @@
 # Security and what stays hidden
 
-{% hint style="warning" %}
-Lethe is new and **has not been audited yet**. An audit is on the [roadmap](roadmap.md). Only put in what you can afford to lose.
-{% endhint %}
-
 ## What is hidden
 
 * **Who** sent a private payment or made a private trade.
