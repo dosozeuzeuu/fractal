@@ -15,3 +15,9 @@ site:
       path: lethe-docs
       content:
         directory: ./
+    - type: space
+      key: space-2
+      title: Lethe Docs
+      path: lethe-docs-1
+      content:
+        directory: ./
