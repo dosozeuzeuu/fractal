@@ -13,8 +13,5 @@ On a public chain, every wallet leaves a trail: every swap, every payment, every
 
 Start with the [Quickstart](getting-started/quickstart.md), or read [The big picture](how-it-works/overview.md) to see how it works.
 
-{% hint style="warning" %}
-Lethe is an unaudited beta. Only shield what you can afford to lose while it matures.
-{% endhint %}
 
 **App:** [letheprivacy.xyz](https://letheprivacy.xyz)
