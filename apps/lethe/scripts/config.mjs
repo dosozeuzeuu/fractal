@@ -1,7 +1,7 @@
 // Writes public/config.json for Lethe from a deployment file.
 //   node scripts/config.mjs local [bundlerUrl]
 //   node scripts/config.mjs elysium [bundlerUrl]   (default bundler: this site's /api/bundler)
-import { readFileSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync } from 'fs';
 const ZERO = '0x0000000000000000000000000000000000000000';
 const NETWORKS = {
   local: { chainId: 31337, name: 'Local chain', rpc: 'http://127.0.0.1:8545', explorer: '' },
@@ -43,11 +43,15 @@ const routes = net === 'local' ? undefined : {
   ...(has(d.ramsesAdapter) ? { 'ramses-v3': { adapter: d.ramsesAdapter, quoter: ELYSIUM_RAMSES_QUOTER } } : {}),
 };
 const orbit = net === 'elysium' && has(d.orbitAdapter) ? { adapter: d.orbitAdapter, ...HYPEREVM } : undefined;
+// Lethe Vault (post-quantum wallet): contracts/pq-wallet/deployments/<chainId>.json, if deployed.
+const qwPath = new URL(`../../../contracts/pq-wallet/deployments/${n.chainId}.json`, import.meta.url);
+const qw = existsSync(qwPath) ? JSON.parse(readFileSync(qwPath)) : undefined;
+const qwallet = qw && has(qw.factory) ? { factory: qw.factory, verifier: qw.verifier, relayUrl: '/api/qwallet' } : undefined;
 const config = {
   ...n, vault: d.vault, entryPoint: d.entryPoint, feeCollector: d.feeCollector, startBlock: String(d.startBlock),
   devVerifier: d.devVerifier, bundlerUrl, tokens, swap: swap || undefined, swapFeeBps: 30,
   autoList: true, dexscreener: net === 'elysium' ? 'elysium' : '',
-  weth: net === 'local' ? undefined : ELYSIUM_WHYPE, routes, orbit,
+  weth: net === 'local' ? undefined : ELYSIUM_WHYPE, routes, orbit, qwallet,
 };
 writeFileSync(new URL('../public/config.json', import.meta.url), JSON.stringify(config, null, 2) + '\n');
 console.log(`public/config.json → ${n.name}, vault ${d.vault}`);

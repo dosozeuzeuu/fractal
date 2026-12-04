@@ -11,7 +11,7 @@
   },
   "rewrites": [
     {
-      "source": "/(app|claim|receipt|terminal)",
+      "source": "/(app|claim|receipt|terminal|wallet)",
       "destination": "/index.html"
     }
   ],

@@ -1,0 +1,22 @@
+# Lethe Quantum Wallet: ML-DSA-44 smart wallet. Separate from ../ because the vendored verifier needs
+# via-IR and a high optimizer run count to fit under the 24 KB contract limit.
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+libs = ["../node_modules", "../../vendor"]
+solc_version = "0.8.38"
+optimizer = true
+optimizer_runs = 10000
+via_ir = true
+evm_version = "prague"
+ffi = true
+fs_permissions = [{ access = "read", path = "./helpers" }, { access = "read-write", path = "./deployments" }]
+remappings = [
+  "@openzeppelin/contracts/=../node_modules/@openzeppelin/contracts/",
+  "forge-std/=../../vendor/forge-std/src/",
+]
+
+[profile.default.fuzz]
+runs = 64
