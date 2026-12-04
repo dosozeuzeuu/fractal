@@ -75,6 +75,17 @@ export interface AppConfig {
   routes?: Partial<Record<RouteKind, RouteConfig>>;
   /** Private bridge to and from the parent chain */
   orbit?: OrbitConfig;
+  /** Lethe Vault, the post-quantum wallet (absent until its contracts are deployed on this chain) */
+  qwallet?: QWalletConfig;
+}
+
+export interface QWalletConfig {
+  /** LetheWalletFactory */
+  factory: Address;
+  /** MLDSA44Verifier */
+  verifier: Address;
+  /** relayer endpoint (this site's /api/qwallet) */
+  relayUrl: string;
 }
 
 let cached: Promise<AppConfig> | undefined;

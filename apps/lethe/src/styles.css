@@ -598,3 +598,19 @@ span.l-load { display: inline-block; }
 .l-token-box .l-ca { width: 100%; justify-content: space-between; }
 .l-token-link { font-size: 15px; color: var(--lethe); }
 @media (max-width: 600px) { .l-token-box .l-ca { flex-wrap: wrap; } }
+
+/* Lethe Vault: the post-quantum wallet (/wallet). */
+.vault-note { margin: 0 0 var(--gutter); padding: 11px 14px; border: 1px dashed var(--obol); color: var(--light); font-size: 14px; line-height: 1.5; }
+.vault .panel .vault-kicker { font: 500 13px/1 var(--mono); color: var(--lethe); margin: 0 0 12px; }
+.vault-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.vault-actions .btn { flex: 1 1 180px; }
+.vault-actions .btn.wide { flex-basis: 100%; }
+.vault .panel .vault-hint { color: var(--white); font-size: 14px; margin: -4px 0 14px; }
+.vault .panel .vault-small { font-size: 14px; color: var(--grey); margin: 14px 0 0; max-width: none; }
+.vault-words { list-style: none; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; counter-reset: none; }
+.vault-words li { display: flex; align-items: baseline; gap: 8px; padding: 9px 10px; border: 1px solid var(--line); background: var(--black); font: 500 15px/1.2 var(--mono); color: var(--white); }
+.vault-words li span { font-size: 11px; color: var(--grey); min-width: 18px; }
+@media (max-width: 460px) { .vault-words { grid-template-columns: repeat(2, 1fr); } }
+.vault-phrase-input { width: 100%; background: var(--black); color: var(--white); border: 1px solid var(--line); padding: 14px; font: 15px/1.5 var(--mono); resize: vertical; }
+.vault-phrase-input:focus { outline: none; border-color: var(--white); }
+.vault .btn:focus-visible, .vault input:focus-visible, .vault select:focus-visible, .vault textarea:focus-visible { outline: 2px solid var(--lethe); outline-offset: 2px; }

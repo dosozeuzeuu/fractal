@@ -1,0 +1,8 @@
+{
+  "chainId": 99901,
+  "startBlock": 17288505,
+  "keccakHelper": "0x7607c4fb27a49ff31245f7705ed1347d730000de",
+  "verifier": "0x35372d4700b9c45dc88004ae6dc2bb19e172a763",
+  "factory": "0x928f2fc344fdb4e12acef7b9e3e1da5b7d7a6d72",
+  "deployer": "0x43dec03eb1c62063d75c37204b1ad0bbd8c80a0b"
+}

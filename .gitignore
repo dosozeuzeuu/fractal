@@ -15,3 +15,7 @@ apps/web/public/config.json
 /dist/
 apps/lethe/dist/
 apps/lethe/public/config.json
+contracts/pq-wallet/out/
+contracts/pq-wallet/cache/
+contracts/pq-wallet/broadcast/
+contracts/pq-wallet/deployments/31337.json
