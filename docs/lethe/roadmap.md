@@ -10,10 +10,10 @@ What is live, what comes next, and what we are exploring. No dates, only order: 
 * **Private terminal** on Uniswap v4, Ramses and Uniswap v3.
 * **Private bridge** to and from HyperEVM over Elysium's canonical bridge.
 * **$LETHE** live on Elysium.
+* **Post-quantum notes.** Every note sealed twice, with X25519 and ML-KEM-768, against "harvest now, decrypt later". [How it will work](how-it-works/encryption.md).
 
 ## Next
 
-* **Post-quantum notes.** Every note sealed twice, with X25519 and ML-KEM-768, against "harvest now, decrypt later". [How it will work](how-it-works/encryption.md).
 * **Cross-chain bridge.** Private routes to and from Base, Arbitrum and Ethereum.
 * **Automatic claims** for bridge-outs, so you don't have to come back and claim on HyperEVM.
 * **Security audit** by an independent firm.
