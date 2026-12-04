@@ -23,4 +23,3 @@ The encryption seals every note **twice**:
 
 Signal, iMessage and Chrome already use this hybrid approach. Each note gets about 1 KB larger, so private moves will cost slightly more gas. Notes sealed before the upgrade stay readable by their owners.
 
-{% endhint %}
