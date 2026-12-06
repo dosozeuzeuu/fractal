@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Lethe Wallet",
+  "short_name": "Lethe",
+  "version": "0.1.0",
+  "description": "A post-quantum wallet for Elysium. Signs with ML-DSA-44 (FIPS 204); your keys never leave this device.",
+  "homepage_url": "https://www.letheprivacy.xyz/wallet",
+  "minimum_chrome_version": "116",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": {
+    "default_title": "Lethe Wallet",
+    "default_popup": "index.html",
+    "default_icon": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png" }
+  },
+  "permissions": ["storage"],
+  "host_permissions": ["https://www.letheprivacy.xyz/api/*"]
+}

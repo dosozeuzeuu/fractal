@@ -13,6 +13,10 @@
     {
       "source": "/(app|claim|receipt|terminal|wallet)",
       "destination": "/index.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/privacy.html"
     }
   ],
   "headers": [
