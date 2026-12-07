@@ -161,7 +161,8 @@ export default function Perps({ config, client, usdcBalance, onDone }: { config:
         <li>Hyperliquid minimum order <strong>${MIN_NOTIONAL}, up to {MAX_LEVERAGE}× margin here (so at least 5 USDC margin)</strong></li>
       </ul>
       <p className="muted" style={{ fontSize: 13 }}>Round amounts and a pause after depositing make it harder to link this margin to your deposit.</p>
-      <button className="btn wide" onClick={start} disabled={busy || !next || exitAmount === 0n}>Move margin privately</button>
+      <button className="btn wide" onClick={start} disabled={busy || !next || exitAmount === 0n || exitAmount > usdcBalance}>Move margin privately</button>
+      {exitAmount > usdcBalance && <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>That’s more than your private USDC. Shield USDC first.</p>}
 
       {status && <p className={`status ${status.kind}`} role="status">{status.text}</p>}
 
