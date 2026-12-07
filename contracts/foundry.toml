@@ -17,6 +17,7 @@ remappings = [
   "@account-abstraction/contracts/=node_modules/@account-abstraction/contracts/",
   "forge-std/=../vendor/forge-std/src/",
   "poseidon2-evm/=../vendor/poseidon2-evm/src/",
+  "@hyper-evm-lib/=../vendor/hyper-evm-lib/",
 ]
 
 [profile.default.fuzz]
@@ -29,3 +30,7 @@ lint_on_build = false
 local = "http://127.0.0.1:8545"
 robinhood_testnet = "${ROBINHOOD_TESTNET_RPC}"
 robinhood = "${ROBINHOOD_RPC}"
+
+# HyperEVM runs the Cancun hardfork: build what is deployed there for Cancun.
+[profile.hyperevm]
+evm_version = "cancun"
