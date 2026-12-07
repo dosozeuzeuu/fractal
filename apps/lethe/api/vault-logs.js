@@ -5,24 +5,14 @@
 //
 // GET /api/vault-logs?page=N  →  { from, to, logs }  (blocks N*10000 … N*10000+9999, clipped to the
 // vault's start block and the chain head). Read-only: no keys, and it only serves the one vault.
-const RPC = process.env.HYPEREVM_RPC_URL || 'https://rpc.hyperliquid.xyz/evm';
+import { rpc } from './_hyperevm.js';
+
 // contracts/deployments/999.json (the env overrides exist for the local integration test)
 const VAULT = (process.env.HYPEREVM_VAULT || '0xaf03156847be838b3f8bf56c21f4723a89c8385b').toLowerCase();
 const START = Number(process.env.HYPEREVM_START_BLOCK || 53280508);
 const PAGE = Number(process.env.HYPEREVM_LOG_PAGE || 10_000); // must match the app's (smaller only in the local test)
 const WINDOW = 1_000; // the RPC's largest eth_getLogs range
 const FINAL = 64; // blocks behind the head before a page is cached
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function rpc(method, params) {
-  for (let attempt = 0; ; attempt++) {
-    const r = await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
-    const j = await r.json().catch(() => ({ error: { message: `HTTP ${r.status}` } }));
-    if (!j.error) return j.result;
-    if (attempt >= 6) throw new Error(j.error.message || 'rpc error');
-    await sleep(400 * 2 ** attempt); // rate limited or flaky: back off
-  }
-}
 
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json');
