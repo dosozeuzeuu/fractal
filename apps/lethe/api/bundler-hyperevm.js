@@ -19,7 +19,7 @@
 //   HYPEREVM_RPC_URL              optional private RPC, tried first (see api/_hyperevm.js)
 //
 // GET returns the relayer's address and HYPE balance (no secrets), to fund and check it.
-import { createPublicClient, createWalletClient, defineChain, isAddress, isHex } from 'viem';
+import { createPublicClient, createWalletClient, decodeAbiParameters, defineChain, encodeAbiParameters, isAddress, isHex, keccak256 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { hyperevmTransport, RPC_URLS } from './_hyperevm.js';
 
@@ -40,6 +40,42 @@ const entryPointAbi = [
   { type: 'function', name: 'handleOps', stateMutability: 'nonpayable', outputs: [], inputs: [{ name: 'ops', type: 'tuple[]', components: userOpComponents }, { name: 'beneficiary', type: 'address' }] },
   { type: 'function', name: 'getUserOpHash', stateMutability: 'view', outputs: [{ type: 'bytes32' }], inputs: [{ name: 'op', type: 'tuple', components: userOpComponents }] },
 ];
+
+// --- diagnosis of a refused proof ------------------------------------------------------------------
+// The vault returns "signature failed" without paying the prefund when the proof does not verify, so
+// the EntryPoint reports AA21. Recompute the public inputs exactly as PrivateVault._publicInputs does
+// and ask the verifier directly, so the log (and the user) learn what failed. Logs carry indices and
+// booleans only.
+const FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+const EXT = { type: 'tuple', components: [
+  { name: 'recipient', type: 'address' }, { name: 'caller', type: 'address' }, { name: 'data', type: 'bytes' },
+  { name: 'swapTokenOut', type: 'address' }, { name: 'swapMinOut', type: 'uint256' }, { name: 'swapAdapter', type: 'address' },
+  { name: 'swapData', type: 'bytes' }, { name: 'ciphertext0', type: 'bytes' }, { name: 'ciphertext1', type: 'bytes' },
+  { name: 'ciphertext2', type: 'bytes' }, { name: 'ciphertextSwap', type: 'bytes' }] };
+const TX = { type: 'tuple', components: [
+  { name: 'root', type: 'uint256' }, { name: 'nullifiers', type: 'uint256[3]' }, { name: 'commitments', type: 'uint256[3]' },
+  { name: 'token', type: 'address' }, { name: 'exitAmount', type: 'uint256' }, { name: 'swapAmount', type: 'uint256' },
+  { name: 'swapOutStub', type: 'uint256' }, { name: 'gasFee', type: 'uint256' }, { name: 'ext', ...EXT }] };
+const vaultAbi = [
+  { type: 'function', name: 'domainSeparator', stateMutability: 'view', inputs: [], outputs: [{ type: 'bytes32' }] },
+  { type: 'function', name: 'verifier', stateMutability: 'view', inputs: [], outputs: [{ type: 'address' }] },
+];
+const verifierAbi = [{ type: 'function', name: 'verify', stateMutability: 'view', inputs: [{ type: 'bytes' }, { type: 'bytes32[]' }], outputs: [{ type: 'bool' }] }];
+const b32 = (x) => `0x${BigInt(x).toString(16).padStart(64, '0')}`;
+async function diagnose(publicClient, op, clientInputs) {
+  const [t, proof] = decodeAbiParameters([TX, { type: 'bytes' }], op.signature);
+  const domain = BigInt(await publicClient.readContract({ address: VAULT, abi: vaultAbi, functionName: 'domainSeparator' }));
+  const verifier = await publicClient.readContract({ address: VAULT, abi: vaultAbi, functionName: 'verifier' });
+  const ext = BigInt(keccak256(encodeAbiParameters([EXT], [t.ext]))) % FIELD;
+  const inputs = [t.root, ...t.nullifiers, ...t.commitments, BigInt(t.token), t.exitAmount, t.swapAmount, t.swapOutStub, t.gasFee, ext, domain >> 128n, domain & ((1n << 128n) - 1n)].map(b32);
+  const chainOk = await publicClient.readContract({ address: verifier, abi: verifierAbi, functionName: 'verify', args: [proof, inputs], gas: 5_000_000n }).catch((e) => `reverted: ${(e.shortMessage || e.message || '').split('\n')[0].slice(0, 80)}`);
+  const out = { proofBytes: (proof.length - 2) / 2, verifiesWithChainInputs: chainOk };
+  if (Array.isArray(clientInputs) && clientInputs.length === inputs.length) {
+    out.mismatchedInputs = inputs.map((x, i) => (BigInt(x) === BigInt(clientInputs[i]) ? -1 : i)).filter((i) => i >= 0);
+    out.verifiesWithClientInputs = await publicClient.readContract({ address: verifier, abi: verifierAbi, functionName: 'verify', args: [proof, clientInputs.map(b32)], gas: 5_000_000n }).catch(() => 'reverted');
+  }
+  return out;
+}
 
 const pack128 = (hi, lo) => `0x${hi.toString(16).padStart(32, '0')}${lo.toString(16).padStart(32, '0')}`;
 const big = (x) => {
@@ -102,7 +138,17 @@ export default async function handler(req, res) {
 
     const account = privateKeyToAccount(key);
     const wallet = createWalletClient({ account, chain: hyperevm, transport: hyperevmTransport() });
-    await publicClient.simulateContract({ account, address: ENTRY_POINT, abi: entryPointAbi, functionName: 'handleOps', args: [[p.op], account.address], gas: p.gas });
+    try {
+      await publicClient.simulateContract({ account, address: ENTRY_POINT, abi: entryPointAbi, functionName: 'handleOps', args: [[p.op], account.address], gas: p.gas });
+    } catch (e) {
+      const reason = e?.cause?.data?.errorName?.startsWith('FailedOp') ? String(e.cause.data.args[1]) : '';
+      if (/^AA2[14]/.test(reason)) {
+        const d = await diagnose(publicClient, p.op, params[2]?.publicInputs).catch((x) => ({ diagnoseFailed: String(x?.message || x).slice(0, 120) }));
+        console.log(JSON.stringify({ lethe: 'bundler-hyperevm', diagnosis: d }));
+        if (d.verifiesWithChainInputs !== true && !d.diagnoseFailed) throw new Error('the proof did not verify on-chain, so nothing was sent and no gas was spent. Reload the page and try again');
+      }
+      throw e;
+    }
     const userOpHash = await publicClient.readContract({ address: ENTRY_POINT, abi: entryPointAbi, functionName: 'getUserOpHash', args: [p.op] });
     const hash = await wallet.writeContract({
       address: ENTRY_POINT, abi: entryPointAbi, functionName: 'handleOps', args: [[p.op], account.address],

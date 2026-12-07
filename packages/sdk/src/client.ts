@@ -113,6 +113,8 @@ export interface GasSettings {
 export interface PreparedSpend {
   tx: Transaction;
   proof: Hex;
+  /** The proof's public inputs as the prover saw them (sent to Lethe's bundler to diagnose a refusal). */
+  publicInputs?: string[];
   spent: OwnedNote[];
   /** Set when the spend funds a payment link: the claim URL fragment. */
   linkSeed?: Uint8Array;
@@ -813,7 +815,7 @@ export class PrivacyClient {
     );
 
     const f = (x: bigint) => toHex32(x);
-    const { proof } = await this.prover.prove({
+    const { proof, publicInputs } = await this.prover.prove({
       root: f(root),
       nullifiers: nullifiers.map(f),
       out_commitments: commitments.map(f),
@@ -837,7 +839,7 @@ export class PrivacyClient {
       pk_y: Array.from(k.pkY),
       signature: Array.from(hexToBytes(signature).slice(0, 64)),
     });
-    return { tx, proof, spent: [...main, ...gasNotes], linkSeed };
+    return { tx, proof, publicInputs, spent: [...main, ...gasNotes], linkSeed };
   }
 
   /** Submits a prepared spend. Returns the transaction hash (or user operation hash for a bundler). */
@@ -871,7 +873,7 @@ export class PrivacyClient {
     const res = await fetch(mode.bundlerUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_sendUserOperation', params: [rpcUserOp(userOp), this.config.entryPoint] }),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_sendUserOperation', params: [rpcUserOp(userOp), this.config.entryPoint, ...(p.publicInputs ? [{ publicInputs: p.publicInputs }] : [])] }),
     });
     const body = (await res.json()) as { result?: Hex; transactionHash?: Hex; error?: { message: string } };
     if (body.error || !body.result) throw new Error(`bundler: ${body.error?.message ?? 'no result'}`);
