@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>Deploy Lethe on HyperEVM</title>
+<style>
+  :root { --bg: #05080a; --panel: #0c1416; --line: #1f2c2c; --grey: #8a9594; --light: #cdc7b9; --white: #e6e0d2; --lethe: #9ad8cf; --obol: #b8925a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--light); font: 16px/1.6 'IBM Plex Sans', system-ui, sans-serif; }
+  main { width: min(680px, 100% - 24px); margin: 0 auto; padding: 28px 0 64px; }
+  h1 { font: 500 34px/1.1 'Cormorant Garamond', Georgia, serif; color: var(--white); margin: 0 0 8px; }
+  h2 { font: 600 17px/1.3 system-ui, sans-serif; color: var(--white); margin: 0 0 10px; }
+  p { margin: 0 0 12px; }
+  .muted { color: var(--grey); font-size: 14px; }
+  .note { border: 1px dashed var(--obol); padding: 10px 14px; font-size: 14px; margin: 16px 0; }
+  .panel { border: 1px solid var(--line); background: var(--panel); padding: 20px; margin-top: 14px; border-radius: 2px; }
+  label { display: block; font-size: 14px; color: var(--grey); margin: 10px 0 4px; }
+  input { width: 100%; background: var(--bg); border: 1px solid var(--line); color: var(--white); padding: 10px 12px; font: 14px ui-monospace, monospace; border-radius: 2px; }
+  input:focus { outline: 2px solid var(--lethe); outline-offset: 1px; }
+  button { font: 600 15px/1 system-ui, sans-serif; padding: 14px 18px; border: 1px solid var(--white); background: var(--white); color: var(--bg); border-radius: 2px; cursor: pointer; margin-top: 12px; }
+  button:hover:not(:disabled) { background: var(--lethe); border-color: var(--lethe); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.ghost { background: transparent; color: var(--white); border-color: var(--line); }
+  button:focus-visible { outline: 2px solid var(--lethe); outline-offset: 2px; }
+  ol.steps { list-style: none; margin: 0; padding: 0; }
+  ol.steps li { display: grid; grid-template-columns: 28px 1fr; gap: 2px 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  ol.steps li:first-child { border-top: 0; }
+  .dot { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--grey); margin-top: 4px; }
+  .dot.busy { border-color: var(--lethe); border-style: dashed; }
+  .dot.done { background: var(--lethe); border-color: var(--lethe); }
+  .step-title { color: var(--white); }
+  .addr { grid-column: 2; font: 13px/1.4 ui-monospace, monospace; color: var(--light); word-break: break-all; }
+  code, .mono { font: 13px/1.5 ui-monospace, monospace; word-break: break-all; color: var(--white); }
+  pre { background: var(--bg); border: 1px solid var(--line); padding: 12px; font: 13px/1.5 ui-monospace, monospace; color: var(--white); white-space: pre-wrap; word-break: break-all; margin: 0 0 10px; }
+  .status { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); font-size: 14px; }
+  .status.error { border-color: var(--white); color: var(--white); }
+  .status.ok { background: var(--white); color: var(--bg); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Deploy Lethe on HyperEVM</h1>
+  <p class="muted">Deploys the Lethe Black Pool and the private-perps account factory to HyperEVM mainnet (chain 999). About 22M gas in HyperEVM's big blocks, roughly 0.01 HYPE at today's price.</p>
+  <p class="note">The contracts are unaudited and start with beta limits: 100,000 USDC and 5,000 HYPE in the pool. Exits above 25,000 USDC or 1,000 HYPE wait 24 hours. Your wallet becomes the only admin. This page never asks for your keys and signs nothing with your wallet except the two funding transfers.</p>
+
+  <section class="panel">
+    <h2>1. Connect your wallet</h2>
+    <p class="muted" id="who">Not connected.</p>
+    <label for="admin">Admin (controls the pool: listings, pause, upgrades)</label>
+    <input id="admin" placeholder="0x…" autocomplete="off" spellcheck="false" />
+    <label for="team">Fee address (receives the pool's fees through the fee collector)</label>
+    <input id="team" placeholder="0x…" autocomplete="off" spellcheck="false" />
+    <button id="connect">Connect wallet</button>
+  </section>
+
+  <section class="panel">
+    <h2>2. Fund the deployer</h2>
+    <p class="muted">The verifier and the pool are too large for HyperEVM's fast blocks. The address that deploys them must switch to big blocks with a HyperCore action that browser wallets can't sign, so this page uses a throwaway deployer key that lives only in this browser. Your wallet sends it 0.05 HYPE (gas) and 2 USDC (to open its HyperCore account). Leftover HYPE comes back at the end.</p>
+    <p class="mono" id="deployer"></p>
+    <p class="muted" id="dbal">…</p>
+    <ol class="steps">
+      <li><span class="dot" id="d-fund"></span><span class="step-title">Send 0.05 HYPE and 2 USDC to the deployer</span><span class="addr" id="a-fund"></span></li>
+      <li><span class="dot" id="d-core"></span><span class="step-title">Open the deployer's HyperCore account</span><span class="addr" id="a-core"></span></li>
+    </ol>
+    <div class="row">
+      <button id="fund" disabled>Fund deployer</button>
+      <button id="activate" disabled>Open HyperCore account</button>
+      <button id="refresh" class="ghost">Refresh</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>3. Deploy</h2>
+    <ol class="steps">
+      <li><span class="dot" id="d-big"></span><span class="step-title">Switch the deployer to big blocks</span><span class="addr" id="a-big"></span></li>
+    </ol>
+    <ol class="steps" id="txs"></ol>
+    <ol class="steps">
+      <li><span class="dot" id="d-renounce"></span><span class="step-title">Deployer gives up its roles (only after your wallet holds them)</span><span class="addr" id="a-renounce"></span></li>
+    </ol>
+    <button id="deploy" disabled>Deploy</button>
+    <p class="muted">If anything stops, keep this tab's browser and press Deploy again: it picks up where it left off.</p>
+  </section>
+
+  <div class="status" id="status">Connect your wallet to start.</div>
+
+  <section class="panel" id="done" hidden>
+    <h2>Deployment record</h2>
+    <pre id="record"></pre>
+    <button id="copy" class="ghost">Copy record</button>
+    <button id="refund" class="ghost" hidden>Send leftover HYPE back</button>
+  </section>
+
+  <p class="muted">Built from commit <span class="mono" id="commit"></span>.</p>
+</main>
+<script>/*__SCRIPT__*/</script>
+</body>
+</html>
