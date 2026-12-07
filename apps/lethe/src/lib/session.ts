@@ -104,7 +104,29 @@ async function prover(): Promise<ProverLike> {
         try {
           const out = await withTimeout(e1.prove(inputs), backend === 'main' || threads === 1 ? 300_000 : 90_000, 'Building the proof');
           report('proof', 'done', { threads, ms: performance.now() - t0, message: backend });
-          return out;
+          // Check the proof here before it goes on-chain: a proof the chain rejects costs a failed
+          // submission and says nothing about why. A multi-threaded engine that built a bad proof
+          // is replaced by a single-threaded one, for this proof and the rest of the session.
+          const t1 = performance.now();
+          if (await withTimeout(e1.verify(out), 120_000, 'Checking the proof')) {
+            report('proof', 'verified', { threads, ms: performance.now() - t1, message: backend });
+            return out;
+          }
+          report('proof', 'self-check-failed', { threads, message: backend });
+          if (threads > 1 || backend === 'main') {
+            e1.destroy().catch(() => undefined);
+            plan = plans.findIndex((p) => p.threads === 1 && p.backend === 'worker');
+            if (plan < 0) plan = plans.length - 1;
+            engine = undefined;
+            const e2 = await startedEngine();
+            const again = await withTimeout(e2.prove(inputs), 300_000, 'Building the proof');
+            if (await withTimeout(e2.verify(again), 120_000, 'Checking the proof')) {
+              report('proof', 'verified', { threads: 1, message: 'retry' });
+              return again;
+            }
+            report('proof', 'self-check-failed', { threads: 1, message: 'retry' });
+          }
+          throw new Error('This device built a proof that does not check out, so nothing was sent. Try again in Chrome or Brave on a computer.');
         } catch (e) {
           report('proof', 'failed', { threads, ms: performance.now() - t0, message: `${backend}: ${(e as Error)?.message ?? e}` });
           throw e;
