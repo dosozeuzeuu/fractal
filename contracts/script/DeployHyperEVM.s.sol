@@ -17,7 +17,7 @@ import {LethePerpFactory} from "../src/perps/LethePerpFactory.sol";
 
 /// @notice Deploys the Lethe Black Pool on HyperEVM and the private-perps account factory.
 ///
-///   forge script script/DeployHyperEVM.s.sol --profile hyperevm --rpc-url https://rpc.hyperliquid.xyz/evm --broadcast --slow
+///   FOUNDRY_PROFILE=hyperevm forge script script/DeployHyperEVM.s.sol --rpc-url https://rpc.hyperliquid.xyz/evm --broadcast --slow
 ///
 /// HyperEVM has two block types: small blocks (3M gas at the time of writing, every ~1 s) and big
 /// blocks (30M gas, every ~1 min). The verifier and the vault are larger than a small block, so the

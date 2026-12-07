@@ -77,6 +77,60 @@ export interface AppConfig {
   orbit?: OrbitConfig;
   /** Lethe Wallet, the post-quantum wallet (absent until its contracts are deployed on this chain) */
   qwallet?: QWalletConfig;
+  /** Network key in the app ('elysium' | 'hyperevm') */
+  network?: NetworkKey;
+  /** Private transactions need HyperEVM big blocks: gas is priced at eth_bigBlockGasPrice and only
+   *  the relayer (whose address is in big-block mode) can submit them. */
+  bigBlocks?: boolean;
+  /** Same-origin endpoint serving the vault's logs in cached 10,000-block pages (HyperEVM's RPC
+   *  allows 1,000-block log queries and rate-limits them). */
+  logsUrl?: string;
+  /** Blocks per page of logsUrl (default 10,000; smaller only in the local test) */
+  logPage?: number;
+  /** Hyperliquid perps through Lethe perp accounts (HyperEVM only) */
+  perps?: PerpsConfig;
+}
+
+export interface PerpsConfig {
+  factory: Address;
+  accountImplementation: Address;
+  usdc: Address;
+  coreDepositWallet: Address;
+  relayUrl: string;
+  /** Hyperliquid info API */
+  infoUrl: string;
+}
+
+export type NetworkKey = 'elysium' | 'hyperevm';
+export const NETWORKS: { key: NetworkKey; name: string; file: string }[] = [
+  { key: 'elysium', name: 'Elysium', file: '/config.json' },
+  { key: 'hyperevm', name: 'HyperEVM', file: '/config-hyperevm.json' },
+];
+const STORE = 'lethe.network';
+
+/** The network this page runs on: ?net= in the URL first (shared links carry it), then the last choice. */
+export function currentNetwork(): NetworkKey {
+  try {
+    const q = new URLSearchParams(location.search).get('net');
+    if (q && NETWORKS.some((n) => n.key === q)) return q as NetworkKey;
+    const s = localStorage.getItem(STORE);
+    if (s && NETWORKS.some((n) => n.key === s)) return s as NetworkKey;
+  } catch { /* storage blocked */ }
+  return 'elysium';
+}
+
+/** Switches network and reloads (each network has its own vault, notes and private address). */
+export function switchNetwork(n: NetworkKey) {
+  try { localStorage.setItem(STORE, n); } catch { /* storage blocked */ }
+  const u = new URL(location.href);
+  u.searchParams.delete('net');
+  location.replace(u.toString());
+}
+
+/** A link to one of this site's pages that opens on the same network (claim links, receipts). */
+export function appLink(path: string, hash: string, c?: AppConfig): string {
+  const net = c?.network && c.network !== 'elysium' ? `?net=${c.network}` : '';
+  return `${location.origin}${path}${net}#${hash}`;
 }
 
 export interface QWalletConfig {
@@ -88,13 +142,21 @@ export interface QWalletConfig {
   relayUrl: string;
 }
 
-let cached: Promise<AppConfig> | undefined;
-export function loadConfig(): Promise<AppConfig> {
-  cached ??= fetch('/config.json').then((r) => {
-    if (!r.ok) throw new Error('config.json is missing: run `npm -w @fractal/lethe run config`');
-    return r.json();
-  });
-  return cached;
+const cached = new Map<NetworkKey, Promise<AppConfig>>();
+/** Loads a network's config: the current network by default. Pages that only exist on Elysium (the
+ *  terminal, the post-quantum wallet) ask for 'elysium'. */
+export function loadConfig(net: NetworkKey = currentNetwork()): Promise<AppConfig> {
+  let p = cached.get(net);
+  if (!p) {
+    const n = NETWORKS.find((x) => x.key === net)!;
+    p = fetch(n.file).then(async (r) => {
+      if (!r.ok) throw new Error(`${n.file} is missing: run \`npm -w @fractal/lethe run config\``);
+      return { network: net, ...(await r.json()) } as AppConfig;
+    });
+    p.catch(() => cached.delete(net));
+    cached.set(net, p);
+  }
+  return p;
 }
 
 export function chainOf(c: AppConfig): Chain {

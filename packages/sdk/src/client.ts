@@ -859,8 +859,18 @@ export class PrivacyClient {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_sendUserOperation', params: [rpcUserOp(userOp), this.config.entryPoint] }),
     });
-    const body = (await res.json()) as { result?: Hex; error?: { message: string } };
+    const body = (await res.json()) as { result?: Hex; transactionHash?: Hex; error?: { message: string } };
     if (body.error || !body.result) throw new Error(`bundler: ${body.error?.message ?? 'no result'}`);
+    // A bundler that returns the transaction before it is mined (HyperEVM big blocks take up to a
+    // minute): wait for it here and check the operation itself succeeded.
+    if (body.transactionHash) {
+      const receipt = await this.publicClient.waitForTransactionReceipt({ hash: body.transactionHash, timeout: 300_000 });
+      if (receipt.status !== 'success') throw new Error('transaction reverted');
+      const op = parseEventLogs({ abi: entryPointAbi, logs: receipt.logs, eventName: 'UserOperationEvent' }).find(
+        (e) => (e.args as { userOpHash: Hex }).userOpHash.toLowerCase() === body.result!.toLowerCase(),
+      );
+      if (!op || !(op.args as { success: boolean }).success) throw new Error('user operation execution failed');
+    }
     return body.result;
   }
 

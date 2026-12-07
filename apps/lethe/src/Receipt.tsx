@@ -38,6 +38,12 @@ export default function Receipt() {
 
   useEffect(() => {
     if (!config || !receipt) return;
+    // A receipt from the other network: load that network's config and check it there.
+    const other = ({ 99901: 'elysium', 999: 'hyperevm' } as const)[receipt.chainId as 99901 | 999];
+    if (receipt.chainId !== config.chainId && other && other !== config.network) {
+      loadConfig(other).then(setConfig).catch(() => setError('This site’s configuration did not load.'));
+      return;
+    }
     if (receipt.chainId !== config.chainId || receipt.vault.toLowerCase() !== config.vault.toLowerCase()) {
       setCheck({ valid: false, reason: `This receipt is for another network or vault (chain ${receipt.chainId}).` });
       return;

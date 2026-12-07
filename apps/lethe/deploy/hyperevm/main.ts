@@ -451,6 +451,7 @@ async function deploy() {
     saved.done = true;
     saved.record = record;
     save(saved);
+    showRelayer();
     await refund();
   } catch (e) {
     log(errText(e), 'error');
@@ -499,9 +500,21 @@ const steps = plan(0, deployer.address, deployer.address).txs;
 $('txs').innerHTML = steps
   .map((t, i) => `<li><span class="dot" id="d-t${i}"></span><span class="step-title">${t.label}</span><span class="addr" id="a-t${i}"></span></li>`)
   .join('');
+function showRelayer() {
+  $('relayer').hidden = false;
+  $('relayer-addr').textContent = deployer.address;
+}
+$('show-key').addEventListener('click', () => {
+  $('relayer-key').textContent = saved.deployerKey;
+  $('relayer-key').hidden = false;
+  ($('copy-key') as HTMLButtonElement).hidden = false;
+  ($('show-key') as HTMLButtonElement).hidden = true;
+});
+$('copy-key').addEventListener('click', () => navigator.clipboard.writeText(saved.deployerKey));
 if (saved.record) {
   $('record').textContent = JSON.stringify(saved.record, null, 2);
   $('done').hidden = false;
   ($('refund') as HTMLButtonElement).hidden = false;
+  showRelayer();
 }
 refresh().catch(() => undefined);

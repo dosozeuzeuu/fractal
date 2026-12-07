@@ -1,11 +1,13 @@
 // Writes public/config.json for Lethe from a deployment file.
 //   node scripts/config.mjs local [bundlerUrl]
 //   node scripts/config.mjs elysium [bundlerUrl]   (default bundler: this site's /api/bundler)
+//   node scripts/config.mjs hyperevm                (writes public/config-hyperevm.json)
 import { existsSync, readFileSync, writeFileSync } from 'fs';
 const ZERO = '0x0000000000000000000000000000000000000000';
 const NETWORKS = {
   local: { chainId: 31337, name: 'Local chain', rpc: 'http://127.0.0.1:8545', explorer: '' },
   elysium: { chainId: 99901, name: 'Elysium', rpc: 'https://rpc.elysium.kinetiq.xyz', explorer: 'https://elysium.kinetiq.xyz/explorer' },
+  hyperevm: { chainId: 999, name: 'HyperEVM', rpc: 'https://rpc.hyperliquid.xyz/evm', explorer: 'https://hyperevmscan.io' },
 };
 // Elysium contracts, all checked on-chain (see the deploy page's build notes):
 const ELYSIUM_WHYPE = '0xbA876237B0F021A6c6D852d6c26E107997cC5E81';
@@ -21,6 +23,25 @@ const HYPEREVM = {
 };
 
 const [net = 'local', bundlerArg] = process.argv.slice(2);
+if (net === 'hyperevm') {
+  // HyperEVM (chain 999): the Black Pool and the perps factory from contracts/deployments/999.json.
+  // Private transactions use ~6M gas, above HyperEVM's 3M small blocks, so they go through this site's
+  // relayer, whose address is in big-block mode.
+  const d = JSON.parse(readFileSync(new URL('../../../contracts/deployments/999.json', import.meta.url)));
+  const config = {
+    ...NETWORKS.hyperevm, vault: d.vault, entryPoint: d.entryPoint, feeCollector: d.feeCollector, startBlock: String(d.startBlock),
+    devVerifier: false, bundlerUrl: bundlerArg ?? '/api/bundler-hyperevm', bigBlocks: true, logsUrl: '/api/vault-logs',
+    tokens: [{ address: ZERO, symbol: 'HYPE', decimals: 18 }, { address: d.usdc, symbol: 'USDC', decimals: 6 }],
+    swapFeeBps: 30, autoList: false, dexscreener: '',
+    perps: {
+      factory: d.perpFactory, accountImplementation: d.perpAccountImplementation, usdc: d.usdc,
+      coreDepositWallet: d.coreDepositWallet, relayUrl: '/api/perps-relay', infoUrl: 'https://api.hyperliquid.xyz/info',
+    },
+  };
+  writeFileSync(new URL('../public/config-hyperevm.json', import.meta.url), JSON.stringify(config, null, 2) + '\n');
+  console.log(`public/config-hyperevm.json → HyperEVM, vault ${d.vault}`);
+  process.exit(0);
+}
 const bundlerUrl = bundlerArg ?? (net === 'local' ? '' : '/api/bundler');
 const n = NETWORKS[net];
 if (!n) throw new Error(`unknown network ${net}`);

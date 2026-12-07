@@ -5,7 +5,7 @@ import type { OwnedNote, PrivacyClient } from '@fractal/sdk';
 import { CALL_GAS_EXIT, CALL_GAS_SWAP, encodeReceipt } from '@fractal/sdk/src/client';
 import { decodePrivateAddress, encodeBase64Url } from '@fractal/sdk/src/keys';
 import { Brand } from './components/Logo';
-import { fmt, loadConfig, parseAmount, type AppConfig, type TokenInfo } from './lib/config';
+import { appLink, fmt, loadConfig, NETWORKS, parseAmount, switchNetwork, type AppConfig, type TokenInfo } from './lib/config';
 import { installErrorReports, report } from './lib/report';
 import { connectWallet } from './lib/wallet';
 import { createClient, errorText, submitMode, tokenBy } from './lib/session';
@@ -67,7 +67,7 @@ function Activity({ client, config, notes, onCopy }: { client: PrivacyClient; co
             className="linkish"
             onClick={async () => {
               const [opk] = await client.keysOf(n.memoTo);
-              onCopy(`${location.origin}/receipt#${encodeReceipt(client.receiptFor(n, opk))}`);
+              onCopy(appLink('/receipt', encodeReceipt(client.receiptFor(n, opk)), config));
             }}
           >
             Copy receipt link
@@ -89,7 +89,7 @@ function Activity({ client, config, notes, onCopy }: { client: PrivacyClient; co
         what: 'Created a payment link',
         amount: `${fmt(n.memoAmount, t)} ${t.symbol}`,
         incoming: false,
-        action: <button className="linkish" onClick={() => onCopy(`${location.origin}/claim#${seed}`)}>Copy link</button>,
+        action: <button className="linkish" onClick={() => onCopy(appLink('/claim', seed, config))}>Copy link</button>,
       });
     }
     return out;
@@ -269,7 +269,7 @@ export default function App() {
         setStatus({ kind: 'busy', text: 'Submitting…' });
         await client.submit(p, mode);
         report(tab, 'submitted');
-        setNewLink(`${location.origin}/claim#${encodeBase64Url(p.linkSeed!)}`);
+        setNewLink(appLink('/claim', encodeBase64Url(p.linkSeed!), config));
         done = `Link created for ${fmt(value, tIn)} ${tIn.symbol}. Anyone with it can claim the funds, so share it only with the person you mean to pay.`;
       }
       await new Promise((r) => setTimeout(r, mode.kind === 'bundler' ? 4000 : 0));
@@ -288,7 +288,14 @@ export default function App() {
       <header className="app-top">
         <Brand />
         <span className="spacer" />
-        {config && <span className={`tag ${config.devVerifier ? 'dev' : 'on'}`}>{config.name}{config.devVerifier ? ' · test build' : ''}</span>}
+        {config && (
+          <label className="net-select">
+            <span className="sr-only">Network</span>
+            <select value={config.network ?? 'elysium'} onChange={(e) => switchNetwork(e.target.value as AppConfig['network'] & string)} disabled={busy} aria-label="Network">
+              {NETWORKS.map((n) => <option key={n.key} value={n.key}>{n.name}{config.devVerifier && n.key === config.network ? ' · test build' : ''}</option>)}
+            </select>
+          </label>
+        )}
         {client && <span className="tag mono">{short(client.address)}</span>}
         <a className="btn ghost" href="/terminal">Terminal</a>
       </header>
@@ -367,7 +374,9 @@ export default function App() {
               )}
             </ul>
 
-            {tab !== 'shield' && (config.bundlerUrl ? (
+            {tab !== 'shield' && config.bigBlocks ? (
+              <p style={{ fontSize: 14 }}>On HyperEVM, Lethe’s relayer submits this and the gas comes out of your private HYPE (a few cents), so your wallet address never appears on it. It can take up to a minute to land.</p>
+            ) : tab !== 'shield' && (config.bundlerUrl ? (
               <label className="toggle">
                 <input type="checkbox" checked={privateGas} onChange={(e) => setPrivateGas(e.target.checked)} />
                 <span>Pay gas from my private HYPE, so my wallet address never appears on this transaction.</span>
@@ -378,6 +387,8 @@ export default function App() {
 
             {tab === 'swap' && !config.swap ? (
               <p className="status">Swaps aren’t set up on this network yet.</p>
+            ) : tab === 'link' && config.bigBlocks && token !== ZERO ? (
+              <p className="status">On HyperEVM, payment links work with HYPE only: whoever claims one pays the gas from it.</p>
             ) : (
               <button className="btn wide" onClick={submit} disabled={busy || !value || (tab === 'swap' && quoted === null)}>{actionLabel}</button>
             )}

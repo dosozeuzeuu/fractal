@@ -94,6 +94,20 @@
     <button id="refund" class="ghost" hidden>Send leftover HYPE back</button>
   </section>
 
+  <section class="panel" id="relayer" hidden>
+    <h2>Use the deployer as the HyperEVM relayer</h2>
+    <p class="muted">Private transactions on HyperEVM need about 6M gas, more than HyperEVM's normal blocks hold, so Lethe's relayer has to be an address in big-block mode with a HyperCore account. This deployer already is one, and it holds no roles. To use it:</p>
+    <ol class="muted">
+      <li>Show its key below and copy it.</li>
+      <li>In Vercel, open the lethe project → Settings → Environment Variables, add <span class="mono">RELAYER_PRIVATE_KEY_HYPEREVM</span> with the key (Production), and redeploy.</li>
+      <li>Send about 0.02 HYPE on HyperEVM to <span class="mono" id="relayer-addr"></span> for gas. Each private transaction repays the relayer from the user's notes.</li>
+    </ol>
+    <p class="muted">Anyone with this key can spend the relayer's HYPE. Paste it only into Vercel.</p>
+    <button id="show-key" class="ghost">Show the deployer key</button>
+    <pre id="relayer-key" hidden></pre>
+    <button id="copy-key" class="ghost" hidden>Copy key</button>
+  </section>
+
   <p class="muted">Built from commit <span class="mono" id="commit"></span>.</p>
 </main>
 <script>/*__SCRIPT__*/</script>
