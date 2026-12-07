@@ -1,4 +1,4 @@
-import { createPublicClient, createWalletClient, custom, http, type Account, type Chain, type EIP1193Provider, type PublicClient, type Transport, type WalletClient } from 'viem';
+import { createPublicClient, createWalletClient, custom, fallback, http, type Account, type Chain, type EIP1193Provider, type PublicClient, type Transport, type WalletClient } from 'viem';
 import { chainOf, type AppConfig } from './config';
 
 declare global {
@@ -6,19 +6,26 @@ declare global {
 }
 
 export function publicClientFor(c: AppConfig): PublicClient {
-  return createPublicClient({ chain: chainOf(c), transport: c.logsUrl ? pagedLogs(c) : http(c.rpc) }) as PublicClient;
+  return createPublicClient({ chain: chainOf(c), transport: c.logsUrl ? pagedLogs(c) : rpcTransport(c) }) as PublicClient;
+}
+
+/** The config's RPC, then its fallbacks: a rate-limited or failing RPC hands over to the next. */
+function rpcTransport(c: AppConfig, retryCount = 2): Transport {
+  const urls = [c.rpc, ...(c.rpcFallbacks ?? [])];
+  return urls.length === 1 ? http(c.rpc, { retryCount, retryDelay: 400 }) : fallback(urls.map((u) => http(u, { retryCount: 1, retryDelay: 300 })), { retryCount });
 }
 
 const LOG_WINDOW = 1_000n;
 type Log = { blockNumber: `0x${string}` };
 
 /**
- * HyperEVM's RPC answers eth_getLogs for at most 1,000 blocks and rate-limits it. This transport
- * serves the vault's history from the site's /api/vault-logs pages (10,000 blocks each, cached by the
- * CDN once final) and only reads the last stretch from the RPC, in 1,000-block steps.
+ * HyperEVM's RPCs answer eth_getLogs for at most 1,000 blocks, and Hyperliquid's own allows 100
+ * requests a minute per IP (shared with the user's wallet). This transport serves the vault's history
+ * from the site's /api/vault-logs pages (10,000 blocks each, cached by the CDN once final; the last,
+ * unfinished page is read live) and only the few newest blocks from the RPC.
  */
 function pagedLogs(c: AppConfig): Transport {
-  const base = http(c.rpc, { retryCount: 6, retryDelay: 500 });
+  const base = rpcTransport(c, 4);
   const vault = c.vault.toLowerCase();
   const LOG_PAGE = BigInt(c.logPage ?? 10_000);
   return ((opts: Parameters<Transport>[0]) => {
@@ -31,14 +38,18 @@ function pagedLogs(c: AppConfig): Transport {
       const from = BigInt(f.fromBlock), to = BigInt(f.toBlock);
       const out: Log[] = [];
       let at = from;
-      // Whole pages that ended at least a window before `to` come from the cache.
-      for (let page = from / LOG_PAGE; (page + 1n) * LOG_PAGE - 1n < to - LOG_WINDOW; page++) {
-        const r = await fetch(`${c.logsUrl}?page=${page}`);
-        if (!r.ok) break; // fall back to the RPC for the rest
-        const body = (await r.json()) as { to: number; logs: Log[] };
-        if (BigInt(body.to) < (page + 1n) * LOG_PAGE - 1n) break;
-        out.push(...body.logs.filter((l) => BigInt(l.blockNumber) >= from && BigInt(l.blockNumber) <= to));
-        at = (page + 1n) * LOG_PAGE;
+      // A long range (the first scan) comes from the site's pages, the unfinished last one included;
+      // a short one (the regular refresh) goes straight to the RPC.
+      if (to - from >= LOG_WINDOW) {
+        for (let page = from / LOG_PAGE; page * LOG_PAGE <= to; page++) {
+          const r = await fetch(`${c.logsUrl}?page=${page}`).catch(() => null);
+          if (!r?.ok) break; // the RPC reads the rest
+          const body = (await r.json()) as { to: number; logs: Log[] };
+          out.push(...body.logs.filter((l) => BigInt(l.blockNumber) >= at && BigInt(l.blockNumber) <= to));
+          const end = BigInt(body.to);
+          if (end + 1n > at) at = end + 1n;
+          if (end < (page + 1n) * LOG_PAGE - 1n) break; // the page stops at the site's view of the head
+        }
       }
       for (let a = at; a <= to; a += LOG_WINDOW) {
         const b = a + LOG_WINDOW - 1n > to ? to : a + LOG_WINDOW - 1n;
@@ -73,7 +84,7 @@ export async function ensureChain(c: AppConfig): Promise<void> {
         chainId,
         chainName: c.name,
         nativeCurrency: { name: 'Hype', symbol: 'HYPE', decimals: 18 },
-        rpcUrls: [c.rpc],
+        rpcUrls: [c.rpc, ...(c.rpcFallbacks ?? [])],
         blockExplorerUrls: c.explorer ? [c.explorer] : undefined,
       }],
     });
@@ -85,7 +96,7 @@ const CHAIN_PARAMS: Record<number, { chainName: string; rpcUrls: string[]; block
   10: { chainName: 'OP Mainnet', rpcUrls: ['https://mainnet.optimism.io'], blockExplorerUrls: ['https://optimistic.etherscan.io'] },
   8453: { chainName: 'Base', rpcUrls: ['https://mainnet.base.org'], blockExplorerUrls: ['https://basescan.org'] },
   42161: { chainName: 'Arbitrum One', rpcUrls: ['https://arb1.arbitrum.io/rpc'], blockExplorerUrls: ['https://arbiscan.io'] },
-  999: { chainName: 'HyperEVM', rpcUrls: ['https://rpc.hyperliquid.xyz/evm'], blockExplorerUrls: ['https://hyperevmscan.io'] },
+  999: { chainName: 'HyperEVM', rpcUrls: ['https://rpc.hypurrscan.io', 'https://rpc.hyperliquid.xyz/evm'], blockExplorerUrls: ['https://hyperevmscan.io'] },
 };
 
 /**
