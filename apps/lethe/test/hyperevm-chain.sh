@@ -7,7 +7,7 @@ APP="$(cd "$(dirname "$0")/.." && pwd)"; ROOT="$(cd "$APP/../.." && pwd)"
 export PATH="$ROOT/.toolchain/bin:$PATH"
 ANVIL=http://127.0.0.1:8549; PROXY=8550
 pkill -f "anvil --port 8549" 2>/dev/null || true; pkill -f "hyperevm-proxy.mjs" 2>/dev/null || true
-anvil --port 8549 --chain-id 999 --gas-limit 60000000 --silent >/dev/null 2>&1 &
+anvil --port 8549 --chain-id 999 --gas-limit 60000000 --base-fee 1000 --silent >/dev/null 2>&1 &
 sleep 2
 K=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
 cd "$ROOT/contracts"
