@@ -97,7 +97,9 @@ The offline simulator (`vendor/hyper-evm-lib`) doesn't model these. Check each w
    default. Confirm an order at the app's maximum effective leverage fills.
 2. **New accounts.** Does `CoreDepositWallet.deposit(m, 0)` to an address with no HyperCore account
    create it and credit the perp balance, and what activation fee (if any) is taken? The
-   simulator charges 1 USDC.
+   simulator charges 1 USDC. *Seen on mainnet:* the deploy page's 2 USDC spot deposit
+   (`deposit(2e6, spot)`) to a new address created its HyperCore account with 1 USDC left, so the
+   fee is 1 USDC. The perp-dex deposit is still to be confirmed.
 3. **Withdrawal gas.** Confirm the HYPE amount HyperCore needs on spot for a USDC withdrawal to
    HyperEVM, and the direct perp→EVM `sendAsset`.
 4. **Timing.** Confirm CoreWriter order delay (documented: a few seconds) and the arrival of USDC
@@ -127,9 +129,18 @@ The offline simulator (`vendor/hyper-evm-lib`) doesn't model these. Check each w
 `FOUNDRY_PROFILE=hyperevm forge script script/DeployHyperEVM.s.sol --rpc-url https://rpc.hyperliquid.xyz/evm --broadcast --slow`
 (Cancun build; big blocks enabled for the deployer). It writes `deployments/999.json`.
 
-## Not in this change
+## In the app
 
-- The relayer endpoint for HyperEVM.
-- The app's HyperEVM pool (note scanning, proving and gas for chain 999).
-- The Perps tab in the Terminal.
+- `apps/lethe/api/bundler-hyperevm.js` relays the pool's private transactions (big blocks).
+- `apps/lethe/api/perps-relay.js` relays account batches: Lethe factory accounts only, simulated
+  first, USDC fee checked; it fronts 0.0003 HYPE to a new account for HyperCore withdrawal gas.
+- `apps/lethe/src/Perps.tsx` and `src/lib/perps.ts`: the Perps tab on HyperEVM. Each account card
+  shows what the account holds and offers the next step (fund margin, order, close, withdraw to
+  spot, move to HyperEVM, back to the pool), so an interrupted flow resumes from where it stopped.
+- `apps/lethe/test/hyperevm-it.mts` runs the pool and the perps batches end to end on a local
+  chain-999 stand-in.
+
+## Not yet
+
+- TP/SL orders and partial closes in the app.
 - An audit.

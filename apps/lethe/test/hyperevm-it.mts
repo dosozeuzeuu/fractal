@@ -22,12 +22,14 @@ process.env.HYPEREVM_RPC_URL = PROXY;
 process.env.HYPEREVM_VAULT = d.vault;
 process.env.HYPEREVM_START_BLOCK = String(d.startBlock);
 process.env.RELAYER_PRIVATE_KEY_HYPEREVM = KEYS[2];
+process.env.HYPEREVM_PERP_FACTORY = d.perpFactory;
 process.env.HYPEREVM_LOG_PAGE = '2000'; // anvil mines ~35 blocks/s: smaller pages keep the test short
 
 // Serve the two Vercel functions the way Vercel calls them.
 const bundler = (await import('../api/bundler-hyperevm.js')).default;
 const logs = (await import('../api/vault-logs.js')).default;
-const hits = { pages: 0, cachedPages: 0, ops: 0 };
+const perpsRelay = (await import('../api/perps-relay.js')).default;
+const hits = { pages: 0, cachedPages: 0, ops: 0, batches: 0 };
 createServer(async (req, res) => {
   let raw = '';
   for await (const c of req) raw += c;
@@ -42,7 +44,9 @@ createServer(async (req, res) => {
     },
   };
   const vreq = { method: req.method, url: req.url, body: raw ? JSON.parse(raw) : undefined };
-  if (req.url!.startsWith('/api/bundler-hyperevm')) { hits.ops++; await bundler(vreq, vres); } else await logs(vreq, vres);
+  if (req.url!.startsWith('/api/bundler-hyperevm')) { hits.ops++; await bundler(vreq, vres); }
+  else if (req.url!.startsWith('/api/perps-relay')) { hits.batches++; await perpsRelay(vreq, vres); }
+  else await logs(vreq, vres);
 }).listen(8551, '127.0.0.1');
 
 const { publicClientFor } = await import('../src/lib/wallet.ts');
@@ -57,6 +61,7 @@ const config = {
   feeCollector: d.feeCollector as Address, startBlock: String(d.startBlock), devVerifier: false,
   bundlerUrl: `${API}/api/bundler-hyperevm`, bigBlocks: true, logsUrl: `${API}/api/vault-logs`, logPage: 2000,
   tokens: [], swapFeeBps: 30,
+  perps: { factory: d.perpFactory as Address, accountImplementation: d.perpAccountImplementation as Address, usdc: d.usdc as Address, coreDepositWallet: d.coreDepositWallet as Address, relayUrl: `${API}/api/perps-relay`, infoUrl: '' },
 };
 const pub = publicClientFor(config as never);
 const test = createTestClient({ chain, mode: 'anvil', transport: http('http://127.0.0.1:8549', { timeout: 300_000 }) });
@@ -116,6 +121,48 @@ const bad = await fetch(config.bundlerUrl, { method: 'POST', headers: { 'content
 ok(/only relays the Lethe vault/.test(bad.error?.message ?? ''), 'operations for other senders are refused');
 const status = await fetch(config.bundlerUrl).then((r) => r.json());
 ok(status.relayer === privateKeyToAccount(KEYS[2]).address && status.ready === true, 'GET shows the relayer address and that it is funded');
+
+console.log('▸ perps: private margin to a fresh account, then relayed batches signed by its one-time key');
+const P = await import('../src/lib/perps.ts');
+const { perpOwnerKey } = await import('@fractal/sdk/src/perps');
+const factoryAbi = [{ type: 'function', name: 'accountAddress', stateMutability: 'view', inputs: [{ type: 'address' }], outputs: [{ type: 'address' }] }] as const;
+const bal = (a: Address) => pub.readContract({ address: USDC, abi: erc20Abi, functionName: 'balanceOf', args: [a] });
+const owner = perpOwnerKey(alice.keys!, 0);
+const account = await pub.readContract({ address: d.perpFactory, abi: factoryAbi, functionName: 'accountAddress', args: [owner.address] });
+const st = (exists: boolean, evmUsdc: bigint) => ({ n: 0, owner, account, exists, evmUsdc, accountValue: 0, withdrawable: 0, spotUsdc: 0, spotHype: 0, positions: [] });
+await alice.sync();
+const mode3 = { kind: 'bundler' as const, bundlerUrl: config.bundlerUrl, gas: await gas() };
+const exitAmt = ((parseUnits('2', 6) + P.RESERVE) * 100n + 98n) / 99n; // the app's formula: $2 margin + reserve after the 1% fee
+p = await alice.prepare({ token: USDC, exit: { recipient: account, amount: exitAmt }, mode: mode3 });
+await alice.submit(p, mode3);
+const got = await bal(account);
+ok(got >= parseUnits('2', 6) + P.RESERVE, `the account received ${Number(got) / 1e6} USDC (margin + reserve)`);
+const relayer = privateKeyToAccount(KEYS[2]).address;
+const relayerUsdc0 = await bal(relayer);
+await P.relay(config as never, pub, st(false, got), P.fundCalls(config.perps, got - P.RESERVE), P.FIRST_BATCH_FEE, P.CORE_HYPE);
+ok((await pub.getCode({ address: account }))!.length > 2, 'first batch created the account (createAndExecute)');
+ok((await bal(account)) === P.RESERVE - P.FIRST_BATCH_FEE, 'margin went to the CoreDepositWallet, the reserve stayed');
+ok((await bal(relayer)) - relayerUsdc0 === P.FIRST_BATCH_FEE, 'the relayer was paid its USDC fee');
+const btc = { asset: 0, name: 'BTC', szDecimals: 5, maxLeverage: 40, mark: '97123.4' };
+await P.relay(config as never, pub, st(true, await bal(account)), [P.marketOrder(btc, true, P.sizeFor(btc, 5), false)], P.BATCH_FEE);
+ok(true, 'an order batch (CoreWriter) was relayed and signed with the next nonce');
+// Proceeds arrive on the account from HyperCore (stand-in: minted).
+await aliceW.writeContract({ address: USDC, abi: [{ type: 'function', name: 'mint', stateMutability: 'nonpayable', inputs: [{ type: 'address' }, { type: 'uint256' }], outputs: [] }], functionName: 'mint', args: [account, parseUnits('2.5', 6)] });
+await alice.sync();
+const before = alice.balances().get(USDC)!;
+const onAccount = await bal(account);
+await P.relay(config as never, pub, st(true, onAccount), P.homeCalls(config as never, alice, onAccount - P.BATCH_FEE), P.BATCH_FEE);
+await alice.sync();
+ok(alice.balances().get(USDC)! - before === onAccount - P.BATCH_FEE, `proceeds came back as a private note (${Number(onAccount - P.BATCH_FEE) / 1e6} USDC)`);
+ok((await bal(account)) === 0n, 'the account is empty');
+const refuse = async (body: object) => (await fetch(config.perps.relayUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json())).error as string;
+const sig = '0x' + '11'.repeat(65);
+const dl = String(Math.floor(Date.now() / 1000) + 600);
+ok(/fee too low/.test(await refuse({ account, calls: [{ to: USDC, value: '0', data: '0x' }], deadline: dl, fee: '1', signature: sig })), 'a batch with too low a fee is refused');
+ok(/only for a new account/.test(await refuse({ account, calls: [{ to: USDC, value: '0', data: '0x' }], deadline: dl, fee: '100000', value: '1', signature: sig })), 'HYPE is fronted only to new accounts');
+ok(/not a Lethe perp account/.test(await refuse({ account: d.vault, calls: [{ to: USDC, value: '0', data: '0x' }], deadline: dl, fee: '100000', signature: sig })), 'contracts other than Lethe perp accounts are refused');
+ok(/BadSignature|reverted/.test(await refuse({ account, calls: [{ to: USDC, value: '0', data: '0x' }], deadline: dl, fee: '100000', signature: sig })), 'a batch not signed by the owner is refused at simulation');
+
 const logCalls = Number((await pub.request({ method: 'test_logCalls' as 'eth_chainId' })) as unknown as number);
-console.log(`\n✓ HyperEVM path passed in ${Math.round((Date.now() - t0) / 1000)}s (${hits.pages} log pages, ${logCalls} RPC log reads, ${hits.ops} relayer calls)`);
+console.log(`\n✓ HyperEVM path passed in ${Math.round((Date.now() - t0) / 1000)}s (${hits.pages} log pages, ${logCalls} RPC log reads, ${hits.ops} relayer calls, ${hits.batches} perp batches)`);
 process.exit(0);

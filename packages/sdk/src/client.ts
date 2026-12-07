@@ -542,6 +542,20 @@ export class PrivacyClient {
 
   // ----------------------------------------------------------------- shield
 
+  /**
+   * A new note for this wallet as a stub and ciphertext, for a deposit someone else makes on its
+   * behalf (a perp account sending its proceeds back into the pool with shieldToken).
+   */
+  selfNote(amount: bigint, token: Address): { stub: bigint; ciphertext: Hex } {
+    if (amount <= 0n || amount >= MAX_AMOUNT) throw new Error('amount out of range');
+    const owner = this.selfKeys();
+    const { rho, r } = newSecrets();
+    return {
+      stub: noteStub(owner.opk, rho, r),
+      ciphertext: bytesToHex(encryptNote(owner.viewKey, plaintext({ rho, r, amount, token, kind: NoteKind.Received }))),
+    };
+  }
+
   /** Moves ETH or a listed token from the wallet into a new private note. Sender and amount are public. */
   async shield(amount: bigint, token: Address = ETH, to?: RecipientKeys): Promise<Hex> {
     if (amount <= 0n || amount >= MAX_AMOUNT) throw new Error('amount out of range');

@@ -11,10 +11,11 @@ import { connectWallet } from './lib/wallet';
 import { createClient, errorText, submitMode, tokenBy } from './lib/session';
 import { quote, routeData } from './lib/swap';
 import OrbitBridge from './OrbitBridge';
+import Perps from './Perps';
 
-type Tab = 'shield' | 'send' | 'swap' | 'withdraw' | 'link' | 'bridge';
+type Tab = 'shield' | 'send' | 'swap' | 'withdraw' | 'link' | 'bridge' | 'perps';
 type Status = { kind: 'busy' | 'ok' | 'error'; text: string } | null;
-const TABS: [Tab, string][] = [['shield', 'Shield'], ['send', 'Send'], ['swap', 'Swap'], ['withdraw', 'Withdraw'], ['link', 'Link'], ['bridge', 'Bridge']];
+const TABS: [Tab, string][] = [['shield', 'Shield'], ['send', 'Send'], ['swap', 'Swap'], ['withdraw', 'Withdraw'], ['link', 'Link'], ['bridge', 'Bridge'], ['perps', 'Perps']];
 const ZERO = '0x0000000000000000000000000000000000000000';
 const SLIPPAGE_BPS = 100n; // 1%
 
@@ -280,7 +281,7 @@ export default function App() {
   };
 
   const ethInfo = config?.tokens[0];
-  const actionLabel = { shield: 'Shield', send: 'Send privately', swap: 'Swap privately', withdraw: 'Withdraw', link: 'Create link', bridge: 'Bridge' }[tab];
+  const actionLabel = { shield: 'Shield', send: 'Send privately', swap: 'Swap privately', withdraw: 'Withdraw', link: 'Create link', bridge: 'Bridge', perps: 'Perps' }[tab];
   const privateAddr = useMemo(() => (active && client ? client.privateAddress() : ''), [active, client]);
 
   return (
@@ -329,7 +330,7 @@ export default function App() {
             </div>
 
             <div className="tabs" role="tablist" aria-label="Action">
-              {TABS.filter(([t]) => (t !== 'bridge' || config.orbit) && (t !== 'swap' || (config.swap && config.tokens.length > 1))).map(([t, label]) => (
+              {TABS.filter(([t]) => (t !== 'bridge' || config.orbit) && (t !== 'perps' || config.perps) && (t !== 'swap' || (config.swap && config.tokens.length > 1))).map(([t, label]) => (
                 <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setStatus(null); setNewLink(undefined); if (t === 'withdraw' && !to) setTo(client.address); }}>
                   {label}
                 </button>
@@ -338,6 +339,8 @@ export default function App() {
 
             {tab === 'bridge' && config.orbit ? (
               <OrbitBridge config={config} client={client} privateGas={privateGas} onDone={() => refresh()} />
+            ) : tab === 'perps' && config.perps ? (
+              <Perps config={config} client={client} usdcBalance={balances.get(config.perps.usdc) ?? 0n} onDone={() => refresh()} />
             ) : (<>
             {tab === 'swap' ? (
               <div className="row2">
