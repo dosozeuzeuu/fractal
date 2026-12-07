@@ -7,7 +7,9 @@ const ZERO = '0x0000000000000000000000000000000000000000';
 const NETWORKS = {
   local: { chainId: 31337, name: 'Local chain', rpc: 'http://127.0.0.1:8545', explorer: '' },
   elysium: { chainId: 99901, name: 'Elysium', rpc: 'https://rpc.elysium.kinetiq.xyz', explorer: 'https://elysium.kinetiq.xyz/explorer' },
-  hyperevm: { chainId: 999, name: 'HyperEVM', rpc: 'https://rpc.hyperliquid.xyz/evm', explorer: 'https://hyperevmscan.io' },
+  // HyperEVM: HypurrScan's public RPC first (CORS open, no per-IP throttle seen), Hyperliquid's after it
+  // (100 requests a minute per IP, shared with the user's wallet).
+  hyperevm: { chainId: 999, name: 'HyperEVM', rpc: 'https://rpc.hypurrscan.io', rpcFallbacks: ['https://rpc.hyperliquid.xyz/evm'], explorer: 'https://hyperevmscan.io' },
 };
 // Elysium contracts, all checked on-chain (see the deploy page's build notes):
 const ELYSIUM_WHYPE = '0xbA876237B0F021A6c6D852d6c26E107997cC5E81';

@@ -54,6 +54,8 @@ export interface AppConfig {
   chainId: number;
   name: string;
   rpc: string;
+  /** Further RPCs, tried when `rpc` fails or rate-limits */
+  rpcFallbacks?: string[];
   explorer: string;
   vault: Address;
   entryPoint: Address;
