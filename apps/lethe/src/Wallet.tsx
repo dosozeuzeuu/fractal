@@ -54,7 +54,7 @@ export default function Wallet() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    loadConfig().then(setConfig, (e) => setErr(String(e?.message ?? e)));
+    loadConfig('elysium').then(setConfig, (e) => setErr(String(e?.message ?? e)));
   }, []);
 
   const client = useMemo(

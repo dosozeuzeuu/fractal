@@ -1,0 +1,23 @@
+{
+  "chainId": 999,
+  "commit": "a3c7429",
+  "vault": "0xaf03156847Be838B3f8Bf56c21f4723a89c8385b",
+  "implementation": "0xB7ac955575374835666d6dE9B07Fadeb3351A28d",
+  "verifier": "0xfC64e4DF25975cf7487368E13b7F65f59Ec7369d",
+  "verifierLibraries": {
+    "ZKTranscriptLib": "0xF9cD0E8eBdCee598271ddE101c3bb875fa4A0612",
+    "RelationsLib": "0xC4AC69ab95abCcD73850A47C7698E2Aa04c6d21e"
+  },
+  "poseidon2": "0x1769E95Cfb44206aCb7747e15e9BCAEaE07Cb310",
+  "sponge": "0xa95400fD1dc719e5258FcB1A267efD066B852F76",
+  "feeCollector": "0x310e7e0f5393031eA40aF3e3C3821Ebac8c72EdE",
+  "entryPoint": "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108",
+  "usdc": "0xb88339CB7199b77E23DB6E890353E22632Ba630f",
+  "coreDepositWallet": "0x6B9E773128f453f5c2C60935Ee2DE2CBc5390A24",
+  "perpFactory": "0x832Bd6b9766560E28F9C7c777a72De77Ac18e294",
+  "perpAccountImplementation": "0xd4611586074360aF209eB6f83B625609e0e35678",
+  "admin": "0x43Dec03eb1c62063d75c37204B1ad0bbd8C80A0B",
+  "team": "0x43Dec03eb1c62063d75c37204B1ad0bbd8C80A0B",
+  "deployer": "0x7D044cF1407e7611f80109a50F69284b1996fDD0",
+  "startBlock": 53280508
+}

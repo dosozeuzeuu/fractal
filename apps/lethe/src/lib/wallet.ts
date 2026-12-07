@@ -6,7 +6,48 @@ declare global {
 }
 
 export function publicClientFor(c: AppConfig): PublicClient {
-  return createPublicClient({ chain: chainOf(c), transport: http(c.rpc) }) as PublicClient;
+  return createPublicClient({ chain: chainOf(c), transport: c.logsUrl ? pagedLogs(c) : http(c.rpc) }) as PublicClient;
+}
+
+const LOG_WINDOW = 1_000n;
+type Log = { blockNumber: `0x${string}` };
+
+/**
+ * HyperEVM's RPC answers eth_getLogs for at most 1,000 blocks and rate-limits it. This transport
+ * serves the vault's history from the site's /api/vault-logs pages (10,000 blocks each, cached by the
+ * CDN once final) and only reads the last stretch from the RPC, in 1,000-block steps.
+ */
+function pagedLogs(c: AppConfig): Transport {
+  const base = http(c.rpc, { retryCount: 6, retryDelay: 500 });
+  const vault = c.vault.toLowerCase();
+  const LOG_PAGE = BigInt(c.logPage ?? 10_000);
+  return ((opts: Parameters<Transport>[0]) => {
+    const t = base(opts);
+    const request = (async ({ method, params }: { method: string; params?: unknown[] }) => {
+      const f = (params?.[0] ?? {}) as { address?: string; fromBlock?: string; toBlock?: string };
+      if (method !== 'eth_getLogs' || String(f.address ?? '').toLowerCase() !== vault || !f.fromBlock?.startsWith('0x') || !f.toBlock?.startsWith('0x')) {
+        return t.request({ method, params } as never);
+      }
+      const from = BigInt(f.fromBlock), to = BigInt(f.toBlock);
+      const out: Log[] = [];
+      let at = from;
+      // Whole pages that ended at least a window before `to` come from the cache.
+      for (let page = from / LOG_PAGE; (page + 1n) * LOG_PAGE - 1n < to - LOG_WINDOW; page++) {
+        const r = await fetch(`${c.logsUrl}?page=${page}`);
+        if (!r.ok) break; // fall back to the RPC for the rest
+        const body = (await r.json()) as { to: number; logs: Log[] };
+        if (BigInt(body.to) < (page + 1n) * LOG_PAGE - 1n) break;
+        out.push(...body.logs.filter((l) => BigInt(l.blockNumber) >= from && BigInt(l.blockNumber) <= to));
+        at = (page + 1n) * LOG_PAGE;
+      }
+      for (let a = at; a <= to; a += LOG_WINDOW) {
+        const b = a + LOG_WINDOW - 1n > to ? to : a + LOG_WINDOW - 1n;
+        out.push(...((await t.request({ method, params: [{ ...f, fromBlock: `0x${a.toString(16)}`, toBlock: `0x${b.toString(16)}` }] } as never)) as Log[]));
+      }
+      return out;
+    }) as typeof t.request;
+    return { ...t, request };
+  }) as Transport;
 }
 
 export async function connectWallet(c: AppConfig): Promise<WalletClient<Transport, Chain, Account>> {

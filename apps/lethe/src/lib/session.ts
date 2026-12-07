@@ -123,6 +123,8 @@ export function vaultConfig(c: AppConfig) {
     entryPoint: c.entryPoint,
     startBlock: BigInt(c.startBlock),
     domain: window.location.host,
+    // HyperEVM: the transport splits big ranges into cached pages and 1,000-block RPC reads.
+    ...(c.logsUrl ? { logRange: 1_000_000n } : {}),
   };
 }
 
@@ -136,7 +138,15 @@ export async function createLinkClient(c: AppConfig, wallet: WalletClient<Transp
   return PrivacyClient.forLink(vaultConfig(c), publicClientFor(c), wallet, await prover(), seed);
 }
 
-async function gasSettings(client: PrivacyClient, callGasLimit: bigint): Promise<GasSettings> {
+async function gasSettings(c: AppConfig, client: PrivacyClient, callGasLimit: bigint): Promise<GasSettings> {
+  if (c.bigBlocks) {
+    // HyperEVM big blocks: the relayer pays eth_bigBlockGasPrice (a legacy price, no tip) and the
+    // EntryPoint repays it at the operation's price. The notes pay the full limit at this price (gas
+    // the operation leaves unused goes to the fee collector), so keep the margin small: +25%.
+    const big = BigInt((await client.publicClient.request({ method: 'eth_bigBlockGasPrice' as 'eth_gasPrice' })) as string);
+    const price = big + big / 4n;
+    return { verificationGasLimit: 8_000_000n, callGasLimit, preVerificationGas: 300_000n, maxFeePerGas: price, maxPriorityFeePerGas: price };
+  }
   const fees = await client.publicClient.estimateFeesPerGas();
   return {
     verificationGasLimit: 8_000_000n,
@@ -149,7 +159,9 @@ async function gasSettings(client: PrivacyClient, callGasLimit: bigint): Promise
 
 /** Bundler (private gas) when configured and chosen; otherwise the wallet submits. */
 export async function submitMode(c: AppConfig, client: PrivacyClient, privateGas: boolean, callGas = CALL_GAS_EXIT): Promise<SubmitMode> {
-  if (c.bundlerUrl && privateGas) return { kind: 'bundler', bundlerUrl: c.bundlerUrl, gas: await gasSettings(client, callGas) };
+  // On HyperEVM a private transaction is too big for a wallet's normal blocks, so it always goes
+  // through the relayer.
+  if (c.bundlerUrl && (privateGas || c.bigBlocks)) return { kind: 'bundler', bundlerUrl: c.bundlerUrl, gas: await gasSettings(c, client, callGas) };
   return { kind: 'direct' };
 }
 
@@ -161,7 +173,7 @@ export function errorText(e: unknown): string {
   const msg = err.shortMessage ?? err.message ?? String(e);
   if (/user rejected|denied/i.test(msg)) return 'You declined the request in your wallet.';
   if (/insufficient private balance/i.test(msg)) return 'Your private balance is too low for this amount plus gas.';
-  if (/private gas needs an ETH note/i.test(msg)) return 'Private gas is paid in HYPE. Shield a little HYPE first, or turn private gas off.';
+  if (/private gas needs an ETH note/i.test(msg)) return 'Gas for private transactions comes from your private HYPE. Shield a little HYPE first.';
   if (/too many notes/i.test(msg)) return 'Your balance is spread over many small notes. Send yourself a payment to combine them, then try again.';
   if (/has not registered/i.test(msg)) return 'That address has not turned on private payments. Ask for their lth1 private address instead.';
   if (/insufficient funds/i.test(msg)) return 'Your wallet does not have enough HYPE for this amount plus gas.';

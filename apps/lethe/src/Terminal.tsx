@@ -69,7 +69,7 @@ export default function Terminal() {
 
   useEffect(() => {
     installErrorReports();
-    loadConfig().then(setConfig).catch((e) => setStatus({ kind: 'error', text: errorText(e) }));
+    loadConfig('elysium').then(setConfig).catch((e) => setStatus({ kind: 'error', text: errorText(e) }));
   }, []);
 
   // Market list: trending, or search results (debounced).
