@@ -61,10 +61,23 @@ function pagedLogs(c: AppConfig): Transport {
   }) as Transport;
 }
 
+/**
+ * A wallet request that the wallet never answers (a prompt that didn't open, or a request still queued
+ * from earlier, which MetaMask Mobile does) would leave the page waiting forever: give up with advice.
+ */
+function answered<T>(p: Promise<T>, advice: string, ms = 25_000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(advice)), ms); });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
 export async function connectWallet(c: AppConfig): Promise<WalletClient<Transport, Chain, Account>> {
   const eth = window.ethereum;
   if (!eth) throw new Error('No wallet found. Install MetaMask or Rabby, then reload this page.');
-  const [address] = (await eth.request({ method: 'eth_requestAccounts' })) as `0x${string}`[];
+  const [address] = (await answered(
+    eth.request({ method: 'eth_requestAccounts' }),
+    'Your wallet didn’t answer. Open it (in MetaMask Mobile, tap the fox at the top), approve or reject any waiting request, then press Connect wallet again.',
+  )) as `0x${string}`[];
   if (!address) throw new Error('The wallet did not share an account.');
   await ensureChain(c);
   return createWalletClient({ account: address, chain: chainOf(c), transport: custom(eth) });
@@ -75,10 +88,12 @@ export async function ensureChain(c: AppConfig): Promise<void> {
   const current = Number(await eth.request({ method: 'eth_chainId' }));
   if (current === c.chainId) return;
   const chainId = `0x${c.chainId.toString(16)}` as const;
+  const advice = `Your wallet didn’t switch to ${c.name}. Switch the network to ${c.name} in your wallet yourself (in MetaMask Mobile, tap the network icon at the top of the browser), reload this page, then press Connect wallet.`;
   try {
-    await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId }] });
-  } catch {
-    await eth.request({
+    await answered(eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId }] }), advice);
+  } catch (e) {
+    if (e instanceof Error && e.message === advice) throw e;
+    await answered(eth.request({
       method: 'wallet_addEthereumChain',
       params: [{
         chainId,
@@ -87,8 +102,14 @@ export async function ensureChain(c: AppConfig): Promise<void> {
         rpcUrls: [c.rpc, ...(c.rpcFallbacks ?? [])],
         blockExplorerUrls: c.explorer ? [c.explorer] : undefined,
       }],
-    });
+    }), advice);
   }
+  // Some wallets answer the switch a moment before they move: give them a few seconds, then check.
+  for (let i = 0; i < 8; i++) {
+    if (Number(await eth.request({ method: 'eth_chainId' })) === c.chainId) return;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(advice);
 }
 
 const CHAIN_PARAMS: Record<number, { chainName: string; rpcUrls: string[]; blockExplorerUrls: string[] }> = {
