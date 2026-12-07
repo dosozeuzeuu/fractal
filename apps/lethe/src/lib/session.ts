@@ -30,6 +30,26 @@ function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
 }
 
 let proverPromise: Promise<ProverLike> | undefined;
+
+/** Asks the vault's own verifier contract whether a proof is valid: the check that actually matters. */
+type ProofCheck = (p: { proof: `0x${string}`; publicInputs: string[] }) => Promise<boolean>;
+let chainCheck: ProofCheck | undefined;
+function setChainCheck(c: AppConfig, pub: ReturnType<typeof publicClientFor>) {
+  let verifier: Promise<`0x${string}`> | undefined;
+  chainCheck = async ({ proof, publicInputs }) => {
+    verifier ??= pub.readContract({ address: c.vault, abi: [{ type: 'function', name: 'verifier', stateMutability: 'view', inputs: [], outputs: [{ type: 'address' }] }] as const, functionName: 'verifier' });
+    return pub.readContract({
+      address: await verifier,
+      abi: [{ type: 'function', name: 'verify', stateMutability: 'view', inputs: [{ type: 'bytes' }, { type: 'bytes32[]' }], outputs: [{ type: 'bool' }] }] as const,
+      functionName: 'verify', args: [proof, publicInputs as `0x${string}`[]],
+    }).catch((e: unknown) => {
+      // The verifier reverts on a bad proof; an RPC that could not answer is not a verdict.
+      const m = String((e as { shortMessage?: string; message?: string })?.shortMessage ?? (e as Error)?.message ?? e);
+      if (/revert/i.test(m)) return false;
+      throw e;
+    });
+  };
+}
 async function prover(): Promise<ProverLike> {
   proverPromise ??= (async () => {
     if (import.meta.env.VITE_TEST_PROVER_URL) return testProver(import.meta.env.VITE_TEST_PROVER_URL);
@@ -104,29 +124,31 @@ async function prover(): Promise<ProverLike> {
         try {
           const out = await withTimeout(e1.prove(inputs), backend === 'main' || threads === 1 ? 300_000 : 90_000, 'Building the proof');
           report('proof', 'done', { threads, ms: performance.now() - t0, message: backend });
-          // Check the proof here before it goes on-chain: a proof the chain rejects costs a failed
-          // submission and says nothing about why. A multi-threaded engine that built a bad proof
-          // is replaced by a single-threaded one, for this proof and the rest of the session.
-          const t1 = performance.now();
-          if (await withTimeout(e1.verify(out), 120_000, 'Checking the proof')) {
-            report('proof', 'verified', { threads, ms: performance.now() - t1, message: backend });
-            return out;
-          }
-          report('proof', 'self-check-failed', { threads, message: backend });
-          if (threads > 1 || backend === 'main') {
+          // Check the proof with the vault's own verifier contract before it is sent (a free read).
+          // Some engines build proofs that pass their own check but not the contract's (seen with
+          // 4 threads in iOS WebKit): then the next engine (one thread, then the page thread) builds
+          // it again, and the app keeps that engine for the session.
+          const check = async (e: Engine, p: Awaited<ReturnType<Engine['prove']>>, label: string) => {
+            const t1 = performance.now();
+            let ok: boolean;
+            try { ok = chainCheck ? await withTimeout(chainCheck(p), 60_000, 'Checking the proof') : await e.verify(p); }
+            catch { ok = await withTimeout(e.verify(p), 120_000, 'Checking the proof'); label += ' (local)'; }
+            report('proof', ok ? 'verified' : 'check-failed', { ms: performance.now() - t1, message: label });
+            return ok;
+          };
+          if (await check(e1, out, `${backend}${threads}`)) return out;
+          for (;;) {
+            const next = plans.findIndex((q, i) => i > plan && (q.threads < threads || q.backend !== backend));
+            if (next < 0) break;
             e1.destroy().catch(() => undefined);
-            plan = plans.findIndex((p) => p.threads === 1 && p.backend === 'worker');
-            if (plan < 0) plan = plans.length - 1;
             engine = undefined;
+            plan = next;
             const e2 = await startedEngine();
+            const q = plans[plan];
             const again = await withTimeout(e2.prove(inputs), 300_000, 'Building the proof');
-            if (await withTimeout(e2.verify(again), 120_000, 'Checking the proof')) {
-              report('proof', 'verified', { threads: 1, message: 'retry' });
-              return again;
-            }
-            report('proof', 'self-check-failed', { threads: 1, message: 'retry' });
+            if (await check(e2, again, `${q.backend}${q.threads} retry`)) return again;
           }
-          throw new Error('This device built a proof that does not check out, so nothing was sent. Try again in Chrome or Brave on a computer.');
+          throw new Error('This device built a proof the vault’s verifier rejects, so nothing was sent and nothing was spent. Please try in Chrome or Brave on a computer.');
         } catch (e) {
           report('proof', 'failed', { threads, ms: performance.now() - t0, message: `${backend}: ${(e as Error)?.message ?? e}` });
           throw e;
@@ -152,12 +174,16 @@ export function vaultConfig(c: AppConfig) {
 
 export async function createClient(c: AppConfig, wallet: WalletClient<Transport, Chain, Account>): Promise<PrivacyClient> {
   const { PrivacyClient } = await import('@fractal/sdk');
-  return PrivacyClient.create(vaultConfig(c), publicClientFor(c), wallet, await prover());
+  const pub = publicClientFor(c);
+  setChainCheck(c, pub);
+  return PrivacyClient.create(vaultConfig(c), pub, wallet, await prover());
 }
 
 export async function createLinkClient(c: AppConfig, wallet: WalletClient<Transport, Chain, Account>, seed: Uint8Array) {
   const { PrivacyClient } = await import('@fractal/sdk');
-  return PrivacyClient.forLink(vaultConfig(c), publicClientFor(c), wallet, await prover(), seed);
+  const pub = publicClientFor(c);
+  setChainCheck(c, pub);
+  return PrivacyClient.forLink(vaultConfig(c), pub, wallet, await prover(), seed);
 }
 
 async function gasSettings(c: AppConfig, client: PrivacyClient, callGasLimit: bigint): Promise<GasSettings> {
