@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#05080a" />
+<title>Privacy policy · Lethe Wallet</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<style>
+  html, body { margin: 0; background: #05080a; color: #cdc7b9; font: 400 17px/1.65 system-ui, sans-serif; }
+  main { width: min(720px, 100% - 40px); margin: 0 auto; padding: 64px 0 96px; }
+  h1 { font: 400 clamp(36px, 6vw, 56px)/1.05 Georgia, 'Times New Roman', serif; color: #e6e0d2; margin: 0 0 8px; }
+  h2 { font: 400 26px/1.2 Georgia, 'Times New Roman', serif; color: #e6e0d2; margin: 40px 0 10px; }
+  p, li { max-width: 66ch; }
+  ul { padding-left: 1.2em; }
+  li { margin: 6px 0; }
+  .meta { color: #8a9594; margin: 0 0 32px; }
+  code { font: 15px ui-monospace, monospace; color: #e6e0d2; }
+  a { color: #9ad8cf; }
+  a:focus-visible { outline: 2px solid #e6e0d2; outline-offset: 3px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Privacy policy</h1>
+  <p class="meta">Lethe Wallet: the browser extension and the web wallet at letheprivacy.xyz/wallet. Last updated 6 December 2026.</p>
+
+  <p>
+    Lethe Wallet is a self-custody, post-quantum wallet for the Elysium network. It is built so that we don’t need your personal
+    data: we can’t see your recovery phrase, your password or your keys, and we don’t run analytics or tracking.
+  </p>
+
+  <h2>What stays on your device</h2>
+  <ul>
+    <li><strong>Your recovery phrase and keys.</strong> The 24-word phrase is created in your browser and your ML-DSA-44 key is derived from it there. They are never sent to us or to anyone else.</li>
+    <li><strong>The stored phrase.</strong> It is saved only in your browser’s storage for the wallet, encrypted with your password (PBKDF2-SHA256 with 600,000 rounds, then AES-256-GCM). Your password is never stored or sent anywhere.</li>
+    <li><strong>While unlocked.</strong> In the extension, the phrase is held in the browser’s session memory (<code>chrome.storage.session</code>) so you don’t have to unlock every time you open it. That memory is never written to disk, is readable only by the extension, and is cleared when you lock the wallet, after 15 minutes, or when you close the browser.</li>
+    <li><strong>Your activity list.</strong> The list of sends made from this browser is stored locally only.</li>
+  </ul>
+  <p>Removing the wallet in Settings, or uninstalling the extension, deletes all of this from your browser. Your funds stay on-chain and you can restore access with your recovery phrase.</p>
+
+  <h2>What leaves your device, and why</h2>
+  <ul>
+    <li><strong>Blockchain reads.</strong> To show your balance, the wallet asks the public Elysium RPC endpoint (<code>rpc.elysium.kinetiq.xyz</code>) about your wallet address. Its operator can see your IP address and the addresses you look up, as with any blockchain node.</li>
+    <li><strong>Transactions you choose to send.</strong> When you press “Sign and send”, the signed transaction (your wallet address, the recipient, the amount, the network fee and the signature) goes to Lethe’s relayer at <code>www.letheprivacy.xyz/api/qwallet</code>, which submits it to Elysium and pays the gas up front. The relayer can only submit exactly what you signed. It logs only technical details (gas used, the transaction hash, error messages). Our hosting provider (Vercel) keeps standard request logs, which include IP addresses, for a limited time.</li>
+  </ul>
+  <p>
+    Transactions on Elysium are public and permanent: anyone can see your wallet’s address, balance and transfers on-chain. Lethe
+    Wallet protects your funds against quantum computers. It does not hide your transfers. For private transfers, use the Lethe
+    Black Pool.
+  </p>
+
+  <h2>What we don’t do</h2>
+  <ul>
+    <li>No accounts, no email sign-up, no analytics, no advertising, no tracking cookies.</li>
+    <li>We don’t sell, rent or share personal data, and we don’t use any data for purposes other than running the wallet.</li>
+    <li>The extension doesn’t read the websites you visit. Its only permissions are its own storage and access to Lethe’s relayer.</li>
+  </ul>
+
+  <h2>Children</h2>
+  <p>Lethe Wallet is not meant for anyone under 18.</p>
+
+  <h2>Changes</h2>
+  <p>If this policy changes, we will update this page and the date at the top.</p>
+
+  <h2>Contact</h2>
+  <p>Questions about privacy: <a href="mailto:cacutaaa@gmail.com">cacutaaa@gmail.com</a></p>
+</main>
+</body>
+</html>
