@@ -15,17 +15,17 @@
 // → { transactionHash, pending }
 //
 // Env: RELAYER_PRIVATE_KEY_HYPEREVM (the same relayer as /api/bundler-hyperevm), HYPEREVM_RPC_URL.
-import { createPublicClient, createWalletClient, defineChain, getAddress, http, isAddress, isHex } from 'viem';
+import { createPublicClient, createWalletClient, defineChain, getAddress, isAddress, isHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { hyperevmTransport, RPC_URLS } from './_hyperevm.js';
 
-const RPC = process.env.HYPEREVM_RPC_URL || 'https://rpc.hyperliquid.xyz/evm';
 // contracts/deployments/999.json (the env override is for the local integration test only)
 const FACTORY = getAddress(process.env.HYPEREVM_PERP_FACTORY || '0x832Bd6b9766560E28F9C7c777a72De77Ac18e294');
 const MIN_FEE = 50_000n; // 0.05 USDC per batch
 const MIN_FEE_WITH_HYPE = 100_000n; // 0.10 USDC when the relayer fronts HYPE
 const MAX_VALUE = 500_000_000_000_000n; // 0.0005 HYPE
 const MAX_CALLS = 8;
-const hyperevm = defineChain({ id: 999, name: 'HyperEVM', nativeCurrency: { name: 'Hype', symbol: 'HYPE', decimals: 18 }, rpcUrls: { default: { http: [RPC] } } });
+const hyperevm = defineChain({ id: 999, name: 'HyperEVM', nativeCurrency: { name: 'Hype', symbol: 'HYPE', decimals: 18 }, rpcUrls: { default: { http: RPC_URLS } } });
 
 const callTuple = { type: 'tuple[]', components: [{ name: 'to', type: 'address' }, { name: 'value', type: 'uint256' }, { name: 'data', type: 'bytes' }] };
 const factoryAbi = [
@@ -70,7 +70,7 @@ export default async function handler(req, res) {
     if (fee < (value > 0n ? MIN_FEE_WITH_HYPE : MIN_FEE)) throw new Error('fee too low');
     if (value > 0n && !b.owner) throw new Error('the relayer fronts HYPE only for a new account');
 
-    const publicClient = createPublicClient({ chain: hyperevm, transport: http(RPC, { retryCount: 4, retryDelay: 500 }) });
+    const publicClient = createPublicClient({ chain: hyperevm, transport: hyperevmTransport() });
     const account = getAddress(b.account);
     let tx;
     if (b.owner) {
@@ -88,7 +88,7 @@ export default async function handler(req, res) {
     }
 
     const relayer = privateKeyToAccount(key);
-    const wallet = createWalletClient({ account: relayer, chain: hyperevm, transport: http(RPC, { retryCount: 2, retryDelay: 500 }) });
+    const wallet = createWalletClient({ account: relayer, chain: hyperevm, transport: hyperevmTransport() });
     const { request } = await publicClient.simulateContract({ account: relayer, ...tx });
     const estimate = await publicClient.estimateContractGas({ account: relayer, ...tx });
     const gas = (estimate * 13n) / 10n + 50_000n;

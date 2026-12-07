@@ -16,17 +16,17 @@
 //
 // Env (Vercel project settings, never in code):
 //   RELAYER_PRIVATE_KEY_HYPEREVM  big-block-enabled key with a little HYPE on HyperEVM (required)
-//   HYPEREVM_RPC_URL              default https://rpc.hyperliquid.xyz/evm
+//   HYPEREVM_RPC_URL              optional private RPC, tried first (see api/_hyperevm.js)
 //
 // GET returns the relayer's address and HYPE balance (no secrets), to fund and check it.
-import { createPublicClient, createWalletClient, defineChain, http, isAddress, isHex } from 'viem';
+import { createPublicClient, createWalletClient, defineChain, isAddress, isHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { hyperevmTransport, RPC_URLS } from './_hyperevm.js';
 
-const RPC = process.env.HYPEREVM_RPC_URL || 'https://rpc.hyperliquid.xyz/evm';
 const ENTRY_POINT = '0x4337084d9e255ff0702461cf8895ce9e3b5ff108';
 // contracts/deployments/999.json (HYPEREVM_VAULT only for the local integration test)
 const VAULT = (process.env.HYPEREVM_VAULT || '0xaf03156847be838b3f8bf56c21f4723a89c8385b').toLowerCase();
-const hyperevm = defineChain({ id: 999, name: 'HyperEVM', nativeCurrency: { name: 'Hype', symbol: 'HYPE', decimals: 18 }, rpcUrls: { default: { http: [RPC] } } });
+const hyperevm = defineChain({ id: 999, name: 'HyperEVM', nativeCurrency: { name: 'Hype', symbol: 'HYPE', decimals: 18 }, rpcUrls: { default: { http: RPC_URLS } } });
 
 const userOpComponents = [
   { name: 'sender', type: 'address' }, { name: 'nonce', type: 'uint256' }, { name: 'initCode', type: 'bytes' },
@@ -73,7 +73,7 @@ export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 'no-store');
   const key = process.env.RELAYER_PRIVATE_KEY_HYPEREVM;
-  const publicClient = createPublicClient({ chain: hyperevm, transport: http(RPC, { retryCount: 4, retryDelay: 500 }) });
+  const publicClient = createPublicClient({ chain: hyperevm, transport: hyperevmTransport() });
 
   if (req.method === 'GET') {
     if (!key) return res.status(200).send(JSON.stringify({ ready: false, reason: 'RELAYER_PRIVATE_KEY_HYPEREVM is not set' }));
@@ -101,7 +101,7 @@ export default async function handler(req, res) {
     if (p.maxPriorityFeePerGas + bigPrice < p.maxFeePerGas) throw new Error('priority fee too low for big blocks');
 
     const account = privateKeyToAccount(key);
-    const wallet = createWalletClient({ account, chain: hyperevm, transport: http(RPC, { retryCount: 2, retryDelay: 500 }) });
+    const wallet = createWalletClient({ account, chain: hyperevm, transport: hyperevmTransport() });
     await publicClient.simulateContract({ account, address: ENTRY_POINT, abi: entryPointAbi, functionName: 'handleOps', args: [[p.op], account.address], gas: p.gas });
     const userOpHash = await publicClient.readContract({ address: ENTRY_POINT, abi: entryPointAbi, functionName: 'getUserOpHash', args: [p.op] });
     const hash = await wallet.writeContract({
