@@ -68,11 +68,11 @@ async function diagnose(publicClient, op, clientInputs) {
   const verifier = await publicClient.readContract({ address: VAULT, abi: vaultAbi, functionName: 'verifier' });
   const ext = BigInt(keccak256(encodeAbiParameters([EXT], [t.ext]))) % FIELD;
   const inputs = [t.root, ...t.nullifiers, ...t.commitments, BigInt(t.token), t.exitAmount, t.swapAmount, t.swapOutStub, t.gasFee, ext, domain >> 128n, domain & ((1n << 128n) - 1n)].map(b32);
-  const chainOk = await publicClient.readContract({ address: verifier, abi: verifierAbi, functionName: 'verify', args: [proof, inputs], gas: 5_000_000n }).catch((e) => `reverted: ${(e.shortMessage || e.message || '').split('\n')[0].slice(0, 80)}`);
+  const chainOk = await publicClient.readContract({ address: verifier, abi: verifierAbi, functionName: 'verify', args: [proof, inputs] }).catch((e) => `reverted: ${(e.shortMessage || e.message || '').split('\n')[0].slice(0, 80)}`);
   const out = { proofBytes: (proof.length - 2) / 2, verifiesWithChainInputs: chainOk };
   if (Array.isArray(clientInputs) && clientInputs.length === inputs.length) {
     out.mismatchedInputs = inputs.map((x, i) => (BigInt(x) === BigInt(clientInputs[i]) ? -1 : i)).filter((i) => i >= 0);
-    out.verifiesWithClientInputs = await publicClient.readContract({ address: verifier, abi: verifierAbi, functionName: 'verify', args: [proof, clientInputs.map(b32)], gas: 5_000_000n }).catch(() => 'reverted');
+    out.verifiesWithClientInputs = await publicClient.readContract({ address: verifier, abi: verifierAbi, functionName: 'verify', args: [proof, clientInputs.map(b32)] }).catch(() => 'reverted');
   }
   return out;
 }

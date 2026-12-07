@@ -128,11 +128,20 @@ async function prover(): Promise<ProverLike> {
           // Some engines build proofs that pass their own check but not the contract's (seen with
           // 4 threads in iOS WebKit): then the next engine (one thread, then the page thread) builds
           // it again, and the app keeps that engine for the session.
+          // The public inputs the vault will compute, in its order (PrivateVault._publicInputs). The
+          // proof is checked against these, not against the engine's own copy: an engine that proves
+          // a different value (seen on iOS) passes its own check but fails on-chain.
+          const I = inputs as Record<string, string | string[]>;
+          const expected = [I.root, ...(I.nullifiers as string[]), ...(I.out_commitments as string[]), I.token, I.exit_amount, I.swap_amount,
+            I.swap_out_stub, I.gas_fee, I.ext_data_hash, I.domain_hi, I.domain_lo].map((x) => `0x${BigInt(x as string).toString(16).padStart(64, '0')}`);
           const check = async (e: Engine, p: Awaited<ReturnType<Engine['prove']>>, label: string) => {
             const t1 = performance.now();
+            const differ = expected.map((x, i) => (p.publicInputs[i] !== undefined && BigInt(p.publicInputs[i]) === BigInt(x) ? -1 : i)).filter((i) => i >= 0);
+            if (differ.length) report('proof', 'inputs-differ', { message: `${label}: ${differ.join(',')} of ${p.publicInputs.length}` });
+            const q = { proof: p.proof, publicInputs: expected };
             let ok: boolean;
-            try { ok = chainCheck ? await withTimeout(chainCheck(p), 60_000, 'Checking the proof') : await e.verify(p); }
-            catch { ok = await withTimeout(e.verify(p), 120_000, 'Checking the proof'); label += ' (local)'; }
+            try { ok = chainCheck ? await withTimeout(chainCheck(q), 60_000, 'Checking the proof') : await e.verify(q as typeof p); }
+            catch { ok = !differ.length && await withTimeout(e.verify(p), 120_000, 'Checking the proof'); label += ' (local)'; }
             report('proof', ok ? 'verified' : 'check-failed', { ms: performance.now() - t1, message: label });
             return ok;
           };
