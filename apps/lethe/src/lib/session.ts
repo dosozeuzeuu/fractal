@@ -195,7 +195,7 @@ export async function createLinkClient(c: AppConfig, wallet: WalletClient<Transp
   return PrivacyClient.forLink(vaultConfig(c), pub, wallet, await prover(), seed);
 }
 
-export const HYPEREVM_VERIFICATION_GAS = 13_000_000n;
+export const HYPEREVM_VERIFICATION_GAS = 28_500_000n;
 
 async function gasSettings(c: AppConfig, client: PrivacyClient, callGasLimit: bigint): Promise<GasSettings> {
   if (c.bigBlocks) {
@@ -204,9 +204,11 @@ async function gasSettings(c: AppConfig, client: PrivacyClient, callGasLimit: bi
     // the operation leaves unused goes to the fee collector), so keep the margin small: +25%.
     const big = BigInt((await client.publicClient.request({ method: 'eth_bigBlockGasPrice' as 'eth_gasPrice' })) as string);
     const price = big + big / 4n;
-    // HyperEVM prices the BN254 precompiles the proof verifier uses ~10x above Ethereum (ecMul
-    // 60,906 gas, pairing 454,905 + 342,136 per pair, measured on chain 999), so validation takes
-    // ~9.8M gas there against ~5.5M at Ethereum prices. 13M leaves a margin; the notes pay it.
+    // HyperEVM prices the precompiles the proof verifier uses far above Ethereum (measured on chain
+    // 999: modexp ~41,300 gas per inversion vs ~1,350, ecMul 60,906 vs 6,000, pairing 454,905 +
+    // 342,136 per pair). One proof check costs 25.4M gas there (3.97M at Ethereum prices), so the
+    // vault's validation needs ~26.9M. Big blocks hold 30M: 28.5M leaves ~1.6M of margin and keeps
+    // the relayer's transaction under the block limit. The notes pay it (~0.0045 HYPE).
     return { verificationGasLimit: HYPEREVM_VERIFICATION_GAS, callGasLimit, preVerificationGas: 300_000n, maxFeePerGas: price, maxPriorityFeePerGas: price };
   }
   const fees = await client.publicClient.estimateFeesPerGas();
