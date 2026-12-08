@@ -1,11 +1,13 @@
 import {
   bytesToHex,
+  decodeAbiParameters,
   encodeAbiParameters,
   encodeFunctionData,
   erc20Abi,
   hexToBytes,
   keccak256,
   parseEventLogs,
+  toHex,
   zeroAddress,
   type Account,
   type Address,
@@ -186,6 +188,21 @@ export const CALL_GAS_SWAP = 1_400_000n;
 
 export function extDataHash(ext: ExtData): bigint {
   return fromHex(keccak256(encodeAbiParameters([{ type: 'tuple', components: EXT_DATA_COMPONENTS }], [ext]))) % FIELD;
+}
+
+/**
+ * What the relayer needs to explain a refused proof: the transaction details as this client hashed
+ * them, the hash now, and the hash of the details as packed into the operation's signature. Nothing
+ * here is secret: all of it goes on chain with the transaction.
+ */
+function extDebug(p: { tx: Transaction }, op: { signature: Hex }) {
+  try {
+    const [decoded] = decodeAbiParameters(TX_AND_PROOF_TYPE, op.signature);
+    const ext = Object.fromEntries(Object.entries(p.tx.ext).map(([k, v]) => [k, typeof v === 'bigint' ? v.toString() : v]));
+    return { ext, edh: toHex(extDataHash(p.tx.ext)), edhPacked: toHex(extDataHash(decoded.ext as ExtData)) };
+  } catch (e) {
+    return { extDebugError: String((e as Error)?.message ?? e).slice(0, 200) };
+  }
 }
 
 export function exitFee(amount: bigint): bigint {
@@ -873,7 +890,7 @@ export class PrivacyClient {
     const res = await fetch(mode.bundlerUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_sendUserOperation', params: [rpcUserOp(userOp), this.config.entryPoint, ...(p.publicInputs ? [{ publicInputs: p.publicInputs }] : [])] }),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_sendUserOperation', params: [rpcUserOp(userOp), this.config.entryPoint, ...(p.publicInputs ? [{ publicInputs: p.publicInputs, ...extDebug(p, userOp) }] : [])] }),
     });
     const body = (await res.json()) as { result?: Hex; transactionHash?: Hex; error?: { message: string } };
     if (body.error || !body.result) throw new Error(`bundler: ${body.error?.message ?? 'no result'}`);
