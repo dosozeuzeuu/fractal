@@ -105,14 +105,15 @@ function packed(op) {
   const preVerificationGas = big(op.preVerificationGas);
   const maxFeePerGas = big(op.maxFeePerGas);
   const maxPriorityFeePerGas = big(op.maxPriorityFeePerGas);
-  if (verificationGasLimit > 15_000_000n || callGasLimit > 3_000_000n || preVerificationGas > 1_000_000n) throw new Error('gas limits too high');
+  if (verificationGasLimit > 28_600_000n || callGasLimit > 3_000_000n || preVerificationGas > 1_000_000n) throw new Error('gas limits too high');
   return {
     op: {
       sender: op.sender, nonce: big(op.nonce), initCode: '0x', callData: op.callData,
       accountGasLimits: pack128(verificationGasLimit, callGasLimit), preVerificationGas,
       gasFees: pack128(maxPriorityFeePerGas, maxFeePerGas), paymasterAndData: '0x', signature: op.signature,
     },
-    gas: verificationGasLimit + callGasLimit + preVerificationGas + 600_000n,
+    // HyperEVM big blocks hold 30M gas; a proof check alone takes 25.4M there.
+    gas: [verificationGasLimit + callGasLimit + preVerificationGas + 600_000n, 29_900_000n].reduce((a, b) => (a < b ? a : b)),
     maxFeePerGas,
     maxPriorityFeePerGas,
   };
