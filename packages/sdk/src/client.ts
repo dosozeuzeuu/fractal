@@ -428,10 +428,19 @@ export class PrivacyClient {
     // cacheTime 0: viem otherwise reuses a block number for a few seconds and the scan stops short.
     const latest = await this.publicClient.getBlockNumber({ cacheTime: 0 });
     if (latest <= this.scannedTo) return;
-    const step = this.config.logRange ?? 10_000n;
-    for (let from = this.scannedTo + 1n; from <= latest; from += step) {
+    // Read in large windows; when the RPC refuses one (range or result limits, timeouts), retry
+    // that stretch in windows a quarter the size, down to 1,000 blocks.
+    let step = this.config.logRange ?? 10_000n;
+    for (let from = this.scannedTo + 1n; from <= latest; ) {
       const to = from + step - 1n > latest ? latest : from + step - 1n;
-      const logs = await this.publicClient.getLogs({ address: this.config.vault, fromBlock: from, toBlock: to });
+      let logs;
+      try {
+        logs = await this.publicClient.getLogs({ address: this.config.vault, fromBlock: from, toBlock: to });
+      } catch (e) {
+        if (step <= 1_000n) throw e;
+        step = step / 4n < 1_000n ? 1_000n : step / 4n;
+        continue;
+      }
       const events = parseEventLogs({
         abi: vaultAbi,
         logs,
@@ -442,6 +451,7 @@ export class PrivacyClient {
       );
       for (const e of events) this.apply(e.eventName, e.args as Record<string, unknown>, e.blockNumber);
       this.scannedTo = to;
+      from = to + 1n;
     }
     const onchainRoot = (await this.publicClient.readContract({
       address: this.config.vault,
