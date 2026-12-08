@@ -16,6 +16,7 @@
 //   RPC_URL              default https://rpc.elysium.kinetiq.xyz
 import { createPublicClient, createWalletClient, defineChain, encodeFunctionData, http, isAddress, isHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { relayerKey } from './_key.js';
 
 const RPC = process.env.RPC_URL || 'https://rpc.elysium.kinetiq.xyz';
 const FACTORY = (process.env.QWALLET_FACTORY || '').toLowerCase();
@@ -84,12 +85,13 @@ export default async function handler(req, res) {
   const reply = (body) => res.status(200).send(JSON.stringify(body));
   if (req.method !== 'POST') return res.status(405).send(JSON.stringify({ ok: false, error: 'POST only' }));
   try {
-    if (!process.env.RELAYER_PRIVATE_KEY || !FACTORY || !VERIFIER) throw new Error('Lethe Wallet is not switched on for this site yet.');
+    const key = relayerKey('RELAYER_PRIVATE_KEY');
+    if (!key || !FACTORY || !VERIFIER) throw new Error('Lethe Wallet is not switched on for this site yet.');
     const a = parse(typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {});
     if (a.deadline < BigInt(Math.floor(Date.now() / 1000)) + 60n) throw new Error('This signature has expired. Try again.');
 
     const publicClient = createPublicClient({ transport: http(RPC) });
-    const account = privateKeyToAccount(process.env.RELAYER_PRIVATE_KEY);
+    const account = privateKeyToAccount(key);
 
     // Only relay Lethe Wallets: either one the factory is about to create at this exact address,
     // or a deployed wallet bound to our verifier.

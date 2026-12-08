@@ -17,6 +17,7 @@
 // Env: RELAYER_PRIVATE_KEY_HYPEREVM (the same relayer as /api/bundler-hyperevm), HYPEREVM_RPC_URL.
 import { createPublicClient, createWalletClient, defineChain, getAddress, isAddress, isHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { relayerKey } from './_key.js';
 import { hyperevmTransport, RPC_URLS } from './_hyperevm.js';
 
 // contracts/deployments/999.json (the env override is for the local integration test only)
@@ -51,7 +52,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).send(JSON.stringify({ error: 'POST only' }));
   const fail = (m) => res.status(200).send(JSON.stringify({ error: m }));
   try {
-    const key = process.env.RELAYER_PRIVATE_KEY_HYPEREVM;
+    const key = relayerKey('RELAYER_PRIVATE_KEY_HYPEREVM');
     if (!key) return fail('perps are not switched on yet (no relayer key)');
     const b = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
     if (!isAddress(b.account)) throw new Error('bad account');

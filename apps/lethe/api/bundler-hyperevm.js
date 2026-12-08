@@ -21,6 +21,7 @@
 // GET returns the relayer's address and HYPE balance (no secrets), to fund and check it.
 import { createPublicClient, createWalletClient, decodeAbiParameters, defineChain, encodeAbiParameters, isAddress, isHex, keccak256 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { relayerKey } from './_key.js';
 import { hyperevmTransport, RPC_URLS } from './_hyperevm.js';
 
 const ENTRY_POINT = '0x4337084d9e255ff0702461cf8895ce9e3b5ff108';
@@ -117,11 +118,12 @@ function packed(op) {
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 'no-store');
-  const key = process.env.RELAYER_PRIVATE_KEY_HYPEREVM;
+  let key = null, keyError = null;
+  try { key = relayerKey('RELAYER_PRIVATE_KEY_HYPEREVM'); } catch (e) { keyError = e.message; }
   const publicClient = createPublicClient({ chain: hyperevm, transport: hyperevmTransport() });
 
   if (req.method === 'GET') {
-    if (!key) return res.status(200).send(JSON.stringify({ ready: false, reason: 'RELAYER_PRIVATE_KEY_HYPEREVM is not set' }));
+    if (!key) return res.status(200).send(JSON.stringify({ ready: false, reason: keyError || 'RELAYER_PRIVATE_KEY_HYPEREVM is not set' }));
     const address = privateKeyToAccount(key).address;
     const balance = await publicClient.getBalance({ address }).catch(() => null);
     return res.status(200).send(JSON.stringify({ ready: balance !== null && balance > 0n, relayer: address, hype: balance === null ? null : Number(balance) / 1e18 }));
@@ -132,6 +134,7 @@ export default async function handler(req, res) {
   const { id = 1, method, params = [] } = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
   console.log(JSON.stringify({ lethe: 'bundler-hyperevm', method }));
   try {
+    if (keyError) throw new Error(keyError);
     if (!key) throw new Error('private transactions on HyperEVM are not switched on yet (no relayer key)');
     if (method === 'eth_chainId') return reply(id, { result: '0x3e7' });
     if (method === 'eth_supportedEntryPoints') return reply(id, { result: [ENTRY_POINT] });

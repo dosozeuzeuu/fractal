@@ -14,6 +14,7 @@
 //   ENTRY_POINT          default the canonical v0.8 EntryPoint
 import { createPublicClient, createWalletClient, defineChain, http, isAddress, isHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { relayerKey } from './_key.js';
 
 const RPC = process.env.RPC_URL || 'https://rpc.elysium.kinetiq.xyz';
 const ENTRY_POINT = (process.env.ENTRY_POINT || '0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108').toLowerCase();
@@ -80,7 +81,8 @@ export default async function handler(req, res) {
   const { id = 1, method, params = [] } = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
   console.log(JSON.stringify({ fractal: 'bundler', method }));
   try {
-    if (!process.env.RELAYER_PRIVATE_KEY || !VAULT) throw new Error('private gas is not configured on this site yet');
+    const key = relayerKey('RELAYER_PRIVATE_KEY');
+    if (!key || !VAULT) throw new Error('private gas is not configured on this site yet');
     const publicClient = createPublicClient({ transport: http(RPC) });
     const chainId = await publicClient.getChainId();
     if (method === 'eth_chainId') return reply(id, { result: `0x${chainId.toString(16)}` });
@@ -89,7 +91,7 @@ export default async function handler(req, res) {
     if (String(params[1] || '').toLowerCase() !== ENTRY_POINT) throw new Error('unsupported EntryPoint');
 
     const p = packed(params[0] || {});
-    const account = privateKeyToAccount(process.env.RELAYER_PRIVATE_KEY);
+    const account = privateKeyToAccount(key);
     const chain = defineChain({ id: chainId, name: 'chain', nativeCurrency: { name: 'Hype', symbol: 'HYPE', decimals: 18 }, rpcUrls: { default: { http: [RPC] } } });
     const wallet = createWalletClient({ account, chain, transport: http(RPC) });
 
