@@ -60,6 +60,7 @@ const TX = { type: 'tuple', components: [
 const vaultAbi = [
   { type: 'function', name: 'domainSeparator', stateMutability: 'view', inputs: [], outputs: [{ type: 'bytes32' }] },
   { type: 'function', name: 'verifier', stateMutability: 'view', inputs: [], outputs: [{ type: 'address' }] },
+  { type: 'function', name: 'FIELD', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint256' }] },
 ];
 const verifierAbi = [{ type: 'function', name: 'verify', stateMutability: 'view', inputs: [{ type: 'bytes' }, { type: 'bytes32[]' }], outputs: [{ type: 'bool' }] }];
 const b32 = (x) => `0x${BigInt(x).toString(16).padStart(64, '0')}`;
@@ -67,7 +68,9 @@ async function diagnose(publicClient, op, clientInputs, client = {}) {
   const [t, proof] = decodeAbiParameters([TX, { type: 'bytes' }], op.signature);
   const domain = BigInt(await publicClient.readContract({ address: VAULT, abi: vaultAbi, functionName: 'domainSeparator' }));
   const verifier = await publicClient.readContract({ address: VAULT, abi: vaultAbi, functionName: 'verifier' });
-  const ext = BigInt(keccak256(encodeAbiParameters([EXT], [t.ext]))) % FIELD;
+  // The vault reduces with its own FIELD constant (NoteTree.FIELD), which the SDK matches.
+  const vaultField = await publicClient.readContract({ address: VAULT, abi: vaultAbi, functionName: 'FIELD' }).catch(() => FIELD);
+  const ext = BigInt(keccak256(encodeAbiParameters([EXT], [t.ext]))) % vaultField;
   const inputs = [t.root, ...t.nullifiers, ...t.commitments, BigInt(t.token), t.exitAmount, t.swapAmount, t.swapOutStub, t.gasFee, ext, domain >> 128n, domain & ((1n << 128n) - 1n)].map(b32);
   const chainOk = await publicClient.readContract({ address: verifier, abi: verifierAbi, functionName: 'verify', args: [proof, inputs] }).catch((e) => `reverted: ${(e.shortMessage || e.message || '').split('\n')[0].slice(0, 80)}`);
   const out = { proofBytes: (proof.length - 2) / 2, verifiesWithChainInputs: chainOk };
@@ -102,14 +105,14 @@ function packed(op) {
   const preVerificationGas = big(op.preVerificationGas);
   const maxFeePerGas = big(op.maxFeePerGas);
   const maxPriorityFeePerGas = big(op.maxPriorityFeePerGas);
-  if (verificationGasLimit > 12_000_000n || callGasLimit > 3_000_000n || preVerificationGas > 1_000_000n) throw new Error('gas limits too high');
+  if (verificationGasLimit > 15_000_000n || callGasLimit > 3_000_000n || preVerificationGas > 1_000_000n) throw new Error('gas limits too high');
   return {
     op: {
       sender: op.sender, nonce: big(op.nonce), initCode: '0x', callData: op.callData,
       accountGasLimits: pack128(verificationGasLimit, callGasLimit), preVerificationGas,
       gasFees: pack128(maxPriorityFeePerGas, maxFeePerGas), paymasterAndData: '0x', signature: op.signature,
     },
-    gas: verificationGasLimit + callGasLimit + preVerificationGas + 300_000n,
+    gas: verificationGasLimit + callGasLimit + preVerificationGas + 600_000n,
     maxFeePerGas,
     maxPriorityFeePerGas,
   };
@@ -158,6 +161,7 @@ export default async function handler(req, res) {
         const d = await diagnose(publicClient, p.op, params[2]?.publicInputs, params[2] || {}).catch((x) => ({ diagnoseFailed: String(x?.message || x).slice(0, 120) }));
         console.log(JSON.stringify({ lethe: 'bundler-hyperevm', diagnosis: d }));
         if (d.verifiesWithChainInputs !== true && !d.diagnoseFailed) throw new Error('the proof did not verify on-chain, so nothing was sent and no gas was spent. Reload the page and try again');
+        if (d.verifiesWithChainInputs === true) throw new Error(`the proof is valid but the vault ran out of gas checking it (verification gas limit ${BigInt(p.op.accountGasLimits.slice(0, 34))}); nothing was sent and no gas was spent. Reload the page and try again`);
       }
       throw e;
     }
