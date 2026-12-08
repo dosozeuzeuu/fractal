@@ -177,7 +177,9 @@ export function vaultConfig(c: AppConfig) {
     startBlock: BigInt(c.startBlock),
     domain: window.location.host,
     // HyperEVM: the transport splits big ranges into cached pages and 1,000-block RPC reads.
-    ...(c.logsUrl ? { logRange: 1_000_000n } : {}),
+    // Elysium makes ~9 blocks a second and its RPC answers wide eth_getLogs ranges at once, so read
+    // in 5M-block windows (the SDK narrows them if the RPC refuses). HyperEVM pages through logsUrl.
+    logRange: c.logsUrl ? 1_000_000n : 5_000_000n,
   };
 }
 
