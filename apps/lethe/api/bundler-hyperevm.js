@@ -62,7 +62,7 @@ const vaultAbi = [
 ];
 const verifierAbi = [{ type: 'function', name: 'verify', stateMutability: 'view', inputs: [{ type: 'bytes' }, { type: 'bytes32[]' }], outputs: [{ type: 'bool' }] }];
 const b32 = (x) => `0x${BigInt(x).toString(16).padStart(64, '0')}`;
-async function diagnose(publicClient, op, clientInputs) {
+async function diagnose(publicClient, op, clientInputs, client = {}) {
   const [t, proof] = decodeAbiParameters([TX, { type: 'bytes' }], op.signature);
   const domain = BigInt(await publicClient.readContract({ address: VAULT, abi: vaultAbi, functionName: 'domainSeparator' }));
   const verifier = await publicClient.readContract({ address: VAULT, abi: vaultAbi, functionName: 'verifier' });
@@ -73,6 +73,15 @@ async function diagnose(publicClient, op, clientInputs) {
   if (Array.isArray(clientInputs) && clientInputs.length === inputs.length) {
     out.mismatchedInputs = inputs.map((x, i) => (BigInt(x) === BigInt(clientInputs[i]) ? -1 : i)).filter((i) => i >= 0);
     out.verifiesWithClientInputs = await publicClient.readContract({ address: verifier, abi: verifierAbi, functionName: 'verify', args: [proof, clientInputs.map(b32)] }).catch(() => 'reverted');
+  }
+  // Which detail of the transaction differs between what the app hashed and what arrived.
+  out.edh = { packed: b32(ext), client: client.edh, clientPacked: client.edhPacked, proven: Array.isArray(clientInputs) ? clientInputs[12] : undefined };
+  if (client.ext && typeof client.ext === 'object') {
+    const norm = (v) => (typeof v === 'bigint' ? v.toString() : String(v).toLowerCase());
+    out.extDiff = Object.keys(t.ext).filter((k) => norm(t.ext[k]) !== norm(client.ext[k])).map((k) => ({
+      field: k, packed: `${String(t.ext[k]).length}:${String(t.ext[k]).slice(0, 18)}`, client: `${String(client.ext[k]).length}:${String(client.ext[k]).slice(0, 18)}`,
+    }));
+    out.extKeysClient = Object.keys(client.ext).join(',');
   }
   return out;
 }
@@ -143,7 +152,7 @@ export default async function handler(req, res) {
     } catch (e) {
       const reason = e?.cause?.data?.errorName?.startsWith('FailedOp') ? String(e.cause.data.args[1]) : '';
       if (/^AA2[14]/.test(reason)) {
-        const d = await diagnose(publicClient, p.op, params[2]?.publicInputs).catch((x) => ({ diagnoseFailed: String(x?.message || x).slice(0, 120) }));
+        const d = await diagnose(publicClient, p.op, params[2]?.publicInputs, params[2] || {}).catch((x) => ({ diagnoseFailed: String(x?.message || x).slice(0, 120) }));
         console.log(JSON.stringify({ lethe: 'bundler-hyperevm', diagnosis: d }));
         if (d.verifiesWithChainInputs !== true && !d.diagnoseFailed) throw new Error('the proof did not verify on-chain, so nothing was sent and no gas was spent. Reload the page and try again');
       }
