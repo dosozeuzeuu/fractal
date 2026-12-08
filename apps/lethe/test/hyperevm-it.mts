@@ -77,7 +77,7 @@ const ok = (c: boolean, m: string) => { if (!c) throw new Error(`FAILED: ${m}`);
 async function gas() {
   const big = BigInt((await pub.request({ method: 'eth_bigBlockGasPrice' as 'eth_gasPrice' })) as string);
   const price = big + big / 4n;
-  return { verificationGasLimit: 8_000_000n, callGasLimit: CALL_GAS_EXIT, preVerificationGas: 300_000n, maxFeePerGas: price, maxPriorityFeePerGas: price };
+  return { verificationGasLimit: 13_000_000n, callGasLimit: CALL_GAS_EXIT, preVerificationGas: 300_000n, maxFeePerGas: price, maxPriorityFeePerGas: price };
 }
 
 const t0 = Date.now();
