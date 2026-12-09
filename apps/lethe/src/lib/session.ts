@@ -239,6 +239,13 @@ export function errorText(e: unknown): string {
   const msg = err.shortMessage ?? err.message ?? String(e);
   if (/user rejected|denied/i.test(msg)) return 'You declined the request in your wallet.';
   if (/insufficient private balance/i.test(msg)) return 'Your private balance is too low for this amount plus gas.';
+  const gas = /private gas needs one ETH note of at least (\d+) wei \((split|short)\)/.exec(msg);
+  if (gas) {
+    const need = (Number(gas[1]) / 1e18).toFixed(4);
+    return gas[2] === 'split'
+      ? `Gas for this private transaction is about ${need} HYPE and has to come from one private HYPE note. Send yourself some private HYPE to combine your notes, or shield 0.02 HYPE, then try again.`
+      : `Gas for this private transaction is about ${need} HYPE, paid from your private HYPE, and you have less than that. Shield a little HYPE (0.02 is plenty for several transactions), then try again.`;
+  }
   if (/private gas needs an ETH note/i.test(msg)) return 'Gas for private transactions comes from your private HYPE. Shield a little HYPE first.';
   if (/too many notes/i.test(msg)) return 'Your balance is spread over many small notes. Send yourself a payment to combine them, then try again.';
   if (/has not registered/i.test(msg)) return 'That address has not turned on private payments. Ask for their lth1 private address instead.';

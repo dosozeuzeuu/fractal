@@ -173,7 +173,7 @@ export default function Perps({ config, client, usdcBalance, onDone }: { config:
       <ul className="summary">
         <li>Private withdrawal <strong>{exitAmount ? `${usdc(exitAmount)} USDC` : '—'}</strong></li>
         <li>Pool exit fee (1%) and relayer reserve <strong>{exitAmount ? `${usdc(exitAmount - m)} USDC` : '—'}</strong></li>
-        <li>Hyperliquid new-account fee <strong>1 USDC, taken from the first deposit</strong></li>
+        <li>Hyperliquid new-account fee <strong>1 USDC, taken when money first leaves the account</strong></li>
         <li>Hyperliquid minimum order <strong>${MIN_NOTIONAL}, up to {MAX_LEVERAGE}× margin here (so at least 5 USDC margin)</strong></li>
       </ul>
       <p className="muted" style={{ fontSize: 13 }}>Round amounts and a pause after depositing make it harder to link this margin to your deposit.</p>
