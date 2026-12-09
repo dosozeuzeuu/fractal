@@ -712,7 +712,14 @@ export class PrivacyClient {
       main = this.pick(ETH, mainNeeded + gasFee, 3);
     } else {
       main = this.pick(token, mainNeeded, 2);
-      gasNotes = gasFee > 0n ? this.pick(ETH, gasFee, 1, new Set(), main[0]?.nk) : [];
+      if (gasFee > 0n && this.unspent(ETH).length === 0) throw new Error('private gas needs an ETH note');
+      try {
+        gasNotes = gasFee > 0n ? this.pick(ETH, gasFee, 1, new Set(), main[0]?.nk) : [];
+      } catch (e) {
+        // Say that the gas lane is short, not the token being spent: the amounts differ.
+        const why = (e as Error).message.includes('too many notes') ? 'split' : 'short';
+        throw new Error(`private gas needs one ETH note of at least ${gasFee} wei (${why})`);
+      }
       if (gasFee > 0n && gasNotes.length === 0) throw new Error('private gas needs an ETH note');
     }
     const nk0 = (main[0] ?? gasNotes[0])?.nk;
