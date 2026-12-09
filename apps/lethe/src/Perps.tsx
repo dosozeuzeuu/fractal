@@ -128,19 +128,22 @@ export default function Perps({ config, client, usdcBalance, onDone }: { config:
       // Hyperliquid's bridge fee, and on the account's first transfer out its 1 USDC activation fee,
       // come off the spot balance first: a transfer that leaves too little for them is dropped.
       const cents = movableCents(s.spotUsdc, s.activated);
+      report('perps', 'to-evm start', { message: `activated ${s.activated} spot ${s.spotUsdc} cents ${cents}` });
       if (cents === 0n) throw new Error('Nothing to move.');
       const before = s.evmUsdc;
       // With no USDC on HyperEVM to pay the relayer, it moves the money out for free (api/perps-relay.js).
       const fee = before >= BATCH_FEE ? BATCH_FEE : 0n;
       await relay(config, pub, s, toEvmCalls(cents * 1_000_000n), fee);
+      report('perps', 'to-evm relayed', { message: `fee ${fee}` });
       // HyperCore credits HyperEVM in a later block, and drops a transfer it can't do without an
       // error on HyperEVM: watch the account's USDC instead of assuming it arrived.
       const expect = before - fee + cents * 10_000n;
       for (let i = 0; i < 20; i++) {
         await new Promise((r) => setTimeout(r, 3000));
         const now = await pub.readContract({ address: p.usdc, abi: [{ type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ type: 'address' }], outputs: [{ type: 'uint256' }] }] as const, functionName: 'balanceOf', args: [s.account] });
-        if (now >= expect) return `${usd(Number(cents) / 100)} USDC arrived on HyperEVM. Next: send it back into your private balance.`;
+        if (now >= expect) { report('perps', 'to-evm arrived'); return `${usd(Number(cents) / 100)} USDC arrived on HyperEVM. Next: send it back into your private balance.`; }
       }
+      report('perps', 'to-evm not arrived');
       throw new Error('Hyperliquid hasn’t completed the transfer yet. Nothing is lost: the USDC is still on this account’s Hyperliquid spot balance. Refresh in a few minutes before trying again.');
     });
 
