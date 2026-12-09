@@ -19,14 +19,27 @@ export const RESERVE = 400_000n; // 0.40 USDC
 /**
  * USDC left on the account's HyperCore spot balance when moving it to HyperEVM. Hyperliquid takes
  * its HyperCore -> HyperEVM bridge fee (~0.001 USDC, measured on mainnet) from the spot balance
- * before the transfer, and silently drops a sendAsset of the whole balance.
+ * before the transfer, and silently drops a sendAsset that the balance can't cover with its fees.
  */
 export const SPOT_BRIDGE_RESERVE = 0.02;
+/**
+ * Hyperliquid's one-time activation fee: every new HyperCore account pays 1 USDC on its first
+ * outbound transfer (Circle's CCTP-on-HyperCore docs). Each position account is new, so its first
+ * move to HyperEVM must leave this on spot too, or HyperCore drops the transfer without an error.
+ */
+export const ACTIVATION_FEE = 1;
 /** Whole cents of spot USDC that can be moved to HyperEVM. */
-export const movableCents = (spotUsdc: number): bigint => {
-  const c = Math.floor((spotUsdc - SPOT_BRIDGE_RESERVE) * 100 + 1e-6);
+export const movableCents = (spotUsdc: number, activated: boolean): bigint => {
+  const c = Math.floor((spotUsdc - SPOT_BRIDGE_RESERVE - (activated ? 0 : ACTIVATION_FEE)) * 100 + 1e-6);
   return c > 0 ? BigInt(c) : 0n;
 };
+/**
+ * True once the account has sent anything out of HyperCore, so Hyperliquid has taken its activation
+ * fee. Hyperliquid doesn't expose the flag; an outbound entry in the account's ledger implies it.
+ */
+export const OUTBOUND = new Set(['send', 'spotTransfer', 'withdraw', 'internalTransfer', 'subAccountTransfer']);
+export const isActivated = (account: string, ledger: { delta?: { type?: string; user?: string } }[]) =>
+  ledger.some((x) => OUTBOUND.has(x.delta?.type ?? '') && x.delta?.user?.toLowerCase() === account.toLowerCase());
 export const SLIPPAGE_BPS = 100; // 1% for market-like IOC orders
 export const MIN_NOTIONAL = 10; // Hyperliquid's minimum order value, USD
 export const MAX_LEVERAGE = 3; // below any HyperCore default leverage
@@ -69,6 +82,8 @@ export interface AccountState {
   /** HyperCore spot USDC and HYPE */
   spotUsdc: number;
   spotHype: number;
+  /** Hyperliquid has taken the account's one-time activation fee (see ACTIVATION_FEE) */
+  activated: boolean;
   positions: Position[];
 }
 
@@ -82,18 +97,19 @@ export async function accountState(c: AppConfig, pub: PublicClient, client: Priv
   const p = c.perps!;
   const owner = perpOwnerKey(client.keys!, n);
   const account = getAddress(await pub.readContract({ address: p.factory, abi: factoryAbi, functionName: 'accountAddress', args: [owner.address] }));
-  const [code, evmUsdc, perp, spot] = await Promise.all([
+  const [code, evmUsdc, perp, spot, ledger] = await Promise.all([
     pub.getCode({ address: account }),
     pub.readContract({ address: p.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [account] }),
     info<ClearinghouseState>(p, { type: 'clearinghouseState', user: account }),
     info<{ balances: { coin: string; total: string }[] }>(p, { type: 'spotClearinghouseState', user: account }),
+    info<{ delta?: { type?: string; user?: string } }[]>(p, { type: 'userNonFundingLedgerUpdates', user: account, startTime: 0 }).catch(() => []),
   ]);
   const bal = (coin: string) => Number(spot.balances?.find((x) => x.coin === coin)?.total ?? 0);
   return {
     n, owner, account, exists: Boolean(code && code.length > 2), evmUsdc,
     accountValue: Number(perp.marginSummary?.accountValue ?? 0),
     withdrawable: Number(perp.withdrawable ?? 0),
-    spotUsdc: bal('USDC'), spotHype: bal('HYPE'),
+    spotUsdc: bal('USDC'), spotHype: bal('HYPE'), activated: isActivated(account, Array.isArray(ledger) ? ledger : []),
     positions: (perp.assetPositions ?? []).map(({ position: x }) => ({ ...x, asset: coins.get(x.coin) ?? -1 })).filter((x) => Number(x.szi) !== 0),
   };
 }

@@ -9,13 +9,18 @@
 // account forwards it to HyperCore spot, where HyperCore takes the gas of later USDC withdrawals to
 // HyperEVM. The batch's USDC fee repays it.
 //
+// One batch may go without a fee: moving the account's USDC from HyperCore spot to HyperEVM when
+// the account has less than MIN_FEE on HyperEVM to pay with (the money only arrives after the batch).
+// The relayer checks on Hyperliquid that the spot balance covers the transfer and its fees, so a
+// free batch is not one HyperCore would drop, and once it lands the account pays for the next one.
+//
 // POST { account, owner?, calls: [{ to, value, data }], deadline, fee, signature, value? }
 //   owner given  -> factory.createAndExecute(owner, …)  (account must be accountAddress(owner), not yet created)
 //   owner absent -> account.execute(…)                  (account must be one of the factory's)
 // → { transactionHash, pending }
 //
 // Env: RELAYER_PRIVATE_KEY_HYPEREVM (the same relayer as /api/bundler-hyperevm), HYPEREVM_RPC_URL.
-import { createPublicClient, createWalletClient, defineChain, getAddress, isAddress, isHex } from 'viem';
+import { createPublicClient, createWalletClient, decodeAbiParameters, decodeFunctionData, defineChain, getAddress, isAddress, isHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { relayerKey } from './_key.js';
 import { hyperevmTransport, RPC_URLS } from './_hyperevm.js';
@@ -26,6 +31,51 @@ const MIN_FEE = 50_000n; // 0.05 USDC per batch
 const MIN_FEE_WITH_HYPE = 100_000n; // 0.10 USDC when the relayer fronts HYPE
 const MAX_VALUE = 500_000_000_000_000n; // 0.0005 HYPE
 const MAX_CALLS = 8;
+const USDC = getAddress(process.env.HYPEREVM_PERP_USDC || '0xb88339CB7199b77E23DB6E890353E22632Ba630f');
+const CORE_WRITER = '0x3333333333333333333333333333333333333333';
+const USDC_SYSTEM = '0x2000000000000000000000000000000000000000';
+const SPOT_DEX = 0xffffffff;
+const HL_INFO = 'https://api.hyperliquid.xyz/info';
+const ACTIVATION_FEE = 1; // USDC, Hyperliquid's one-time fee on a new account's first transfer out
+const BRIDGE_MARGIN = 0.01; // USDC, above Hyperliquid's ~0.001 bridge fee
+const OUTBOUND = new Set(['send', 'spotTransfer', 'withdraw', 'internalTransfer', 'subAccountTransfer']);
+const coreWriterAbi = [{ type: 'function', name: 'sendRawAction', stateMutability: 'nonpayable', inputs: [{ name: 'data', type: 'bytes' }], outputs: [] }];
+const erc20Abi = [{ type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ type: 'address' }], outputs: [{ type: 'uint256' }] }];
+
+/** The USDC amount (HyperCore units, 8 decimals) when `call` is a sendAsset of spot USDC to HyperEVM, else null. */
+export function usdcToEvmAmount(call) {
+  if (call.to.toLowerCase() !== CORE_WRITER || call.value !== 0n) return null;
+  try {
+    const { args } = decodeFunctionData({ abi: coreWriterAbi, data: call.data });
+    const raw = args[0];
+    if (raw.length < 10 || raw.slice(0, 10).toLowerCase() !== '0x0100000d') return null; // version 1, action 13 (sendAsset)
+    const [dest, sub, srcDex, dstDex, token, amount] = decodeAbiParameters(
+      [{ type: 'address' }, { type: 'address' }, { type: 'uint32' }, { type: 'uint32' }, { type: 'uint64' }, { type: 'uint64' }], `0x${raw.slice(10)}`);
+    if (dest.toLowerCase() !== USDC_SYSTEM || BigInt(sub) !== 0n || srcDex !== SPOT_DEX || dstDex !== SPOT_DEX || token !== 0n) return null;
+    return amount;
+  } catch { return null; }
+}
+
+async function hlInfo(body) {
+  const r = await fetch(HL_INFO, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`Hyperliquid API: HTTP ${r.status}`);
+  return r.json();
+}
+
+/** Whether a fee-free bridge-out batch is allowed: see the note at the top. Throws with the reason when not. */
+async function checkFreeBridgeOut(publicClient, account, amount) {
+  if (amount < 100_000_000n) throw new Error('fee too low (a free transfer to HyperEVM must be at least 1 USDC)');
+  const evm = await publicClient.readContract({ address: USDC, abi: erc20Abi, functionName: 'balanceOf', args: [account] });
+  if (evm >= MIN_FEE) throw new Error('fee too low (the account can pay the fee on HyperEVM)');
+  const [spot, ledger] = await Promise.all([
+    hlInfo({ type: 'spotClearinghouseState', user: account }),
+    hlInfo({ type: 'userNonFundingLedgerUpdates', user: account, startTime: 0 }).catch(() => []),
+  ]);
+  const usdc = Number(spot?.balances?.find((x) => x.coin === 'USDC')?.total ?? 0);
+  const activated = Array.isArray(ledger) && ledger.some((x) => OUTBOUND.has(x?.delta?.type) && String(x?.delta?.user).toLowerCase() === account.toLowerCase());
+  const needed = Number(amount) / 1e8 + BRIDGE_MARGIN + (activated ? 0 : ACTIVATION_FEE);
+  if (usdc + 1e-9 < needed) throw new Error(`Hyperliquid would drop this transfer: the account's spot balance (${usdc} USDC) doesn't cover it and its fees (${needed.toFixed(3)} USDC)`);
+}
 const hyperevm = defineChain({ id: 999, name: 'HyperEVM', nativeCurrency: { name: 'Hype', symbol: 'HYPE', decimals: 18 }, rpcUrls: { default: { http: RPC_URLS } } });
 
 const callTuple = { type: 'tuple[]', components: [{ name: 'to', type: 'address' }, { name: 'value', type: 'uint256' }, { name: 'data', type: 'bytes' }] };
@@ -68,7 +118,9 @@ export default async function handler(req, res) {
     const now = BigInt(Math.floor(Date.now() / 1000));
     if (deadline < now + 60n || deadline > now + 3600n) throw new Error('deadline must be 1–60 minutes ahead');
     if (value > MAX_VALUE) throw new Error('too much HYPE asked of the relayer');
-    if (fee < (value > 0n ? MIN_FEE_WITH_HYPE : MIN_FEE)) throw new Error('fee too low');
+    const bridgeOut = !b.owner && value === 0n && calls.length === 1 ? usdcToEvmAmount(calls[0]) : null;
+    const freeBridgeOut = fee === 0n && bridgeOut !== null;
+    if (!freeBridgeOut && fee < (value > 0n ? MIN_FEE_WITH_HYPE : MIN_FEE)) throw new Error('fee too low');
     if (value > 0n && !b.owner) throw new Error('the relayer fronts HYPE only for a new account');
 
     const publicClient = createPublicClient({ chain: hyperevm, transport: hyperevmTransport() });
@@ -85,6 +137,7 @@ export default async function handler(req, res) {
       if (!code || code.length <= 2) throw new Error('account does not exist yet');
       const factory = await publicClient.readContract({ address: account, abi: accountAbi, functionName: 'factory' }).catch(() => null);
       if (!factory || getAddress(factory) !== FACTORY) throw new Error('not a Lethe perp account');
+      if (freeBridgeOut) await checkFreeBridgeOut(publicClient, account, bridgeOut);
       tx = { address: account, abi: accountAbi, functionName: 'execute', args: [calls, deadline, fee, b.signature] };
     }
 
@@ -99,7 +152,7 @@ export default async function handler(req, res) {
     const hash = await wallet.writeContract({ ...request, gas, gasPrice, type: 'legacy' });
     const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 40_000 }).catch(() => null);
     if (receipt && receipt.status !== 'success') throw new Error(`batch reverted (${hash})`);
-    console.log(JSON.stringify({ lethe: 'perps-relay', create: Boolean(b.owner), calls: calls.length, pending: !receipt }));
+    console.log(JSON.stringify({ lethe: 'perps-relay', create: Boolean(b.owner), calls: calls.length, free: freeBridgeOut, pending: !receipt }));
     return res.status(200).send(JSON.stringify({ transactionHash: hash, pending: !receipt }));
   } catch (e) {
     const message = ((e && (e.shortMessage || e.message)) || String(e)).split('\n')[0];
