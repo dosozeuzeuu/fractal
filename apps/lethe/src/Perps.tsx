@@ -5,7 +5,7 @@ import { CALL_GAS_EXIT } from '@fractal/sdk/src/client';
 import { normalizeAmount, type AppConfig } from './lib/config';
 import {
   BATCH_FEE, CORE_HYPE, FIRST_BATCH_FEE, MAX_LEVERAGE, MIN_NOTIONAL, RESERVE, fundCalls, homeCalls, markets, marketOrder,
-  relay, scanAccounts, sizeFor, toEvmCalls, toSpotCalls, usd6, type AccountState, type Market,
+  movableCents, relay, scanAccounts, sizeFor, toEvmCalls, toSpotCalls, usd6, type AccountState, type Market,
 } from './lib/perps';
 import { report } from './lib/report';
 import { errorText, submitMode } from './lib/session';
@@ -125,10 +125,20 @@ export default function Perps({ config, client, usdcBalance, onDone }: { config:
 
   const toEvm = (s: AccountState) =>
     run('Moving USDC from Hyperliquid to HyperEVM (up to a minute)…', async () => {
-      const cents = BigInt(Math.floor(s.spotUsdc * 100));
+      // A little USDC stays on spot for Hyperliquid's bridge fee; asking for the whole balance is dropped.
+      const cents = movableCents(s.spotUsdc);
       if (cents === 0n) throw new Error('Nothing to move.');
+      const before = s.evmUsdc;
       await relay(config, pub, s, toEvmCalls(cents * 1_000_000n), BATCH_FEE);
-      return 'On its way to HyperEVM (a few seconds). Next: send it back into your private balance.';
+      // HyperCore credits HyperEVM in a later block, and drops a transfer it can't do without an
+      // error on HyperEVM: watch the account's USDC instead of assuming it arrived.
+      const expect = before - BATCH_FEE + cents * 10_000n;
+      for (let i = 0; i < 20; i++) {
+        await new Promise((r) => setTimeout(r, 3000));
+        const now = await pub.readContract({ address: p.usdc, abi: [{ type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ type: 'address' }], outputs: [{ type: 'uint256' }] }] as const, functionName: 'balanceOf', args: [s.account] });
+        if (now >= expect) return `${usd(Number(cents) / 100)} USDC arrived on HyperEVM. Next: send it back into your private balance.`;
+      }
+      throw new Error('Hyperliquid hasn’t completed the transfer yet. Nothing is lost: the USDC is still on this account’s Hyperliquid spot balance. Wait a minute, then try again.');
     });
 
   const home = (s: AccountState) =>
@@ -220,7 +230,7 @@ export default function Perps({ config, client, usdcBalance, onDone }: { config:
           {s.positions.length === 0 && s.withdrawable > 0.01 && s.withdrawable < 1 && (
             <button className="btn ghost wide" onClick={() => toSpot(s)} disabled={busy}>Withdraw ${usd(s.withdrawable)}</button>
           )}
-          {s.spotUsdc >= 0.01 && <button className="btn ghost wide" onClick={() => toEvm(s)} disabled={busy}>Move {usd(s.spotUsdc)} USDC to HyperEVM</button>}
+          {movableCents(s.spotUsdc) > 0n && <button className="btn ghost wide" onClick={() => toEvm(s)} disabled={busy}>Move {usd(Number(movableCents(s.spotUsdc)) / 100)} USDC to HyperEVM</button>}
           {s.evmUsdc > BATCH_FEE && s.accountValue < 0.01 && s.positions.length === 0 && (
             <div className="row2">
               {s.evmUsdc > RESERVE + 1_000_000n && <button className="btn" onClick={() => run('Funding the account’s Hyperliquid margin (up to a minute)…', async () => { await fund(s); return 'Margin is on Hyperliquid.'; })} disabled={busy}>Fund margin</button>}

@@ -16,6 +16,17 @@ export const FIRST_BATCH_FEE = 100_000n;
 export const CORE_HYPE = 300_000_000_000_000n; // 0.0003 HYPE
 /** USDC kept on the account on HyperEVM to pay the relayer for the batches after opening. */
 export const RESERVE = 400_000n; // 0.40 USDC
+/**
+ * USDC left on the account's HyperCore spot balance when moving it to HyperEVM. Hyperliquid takes
+ * its HyperCore -> HyperEVM bridge fee (~0.001 USDC, measured on mainnet) from the spot balance
+ * before the transfer, and silently drops a sendAsset of the whole balance.
+ */
+export const SPOT_BRIDGE_RESERVE = 0.02;
+/** Whole cents of spot USDC that can be moved to HyperEVM. */
+export const movableCents = (spotUsdc: number): bigint => {
+  const c = Math.floor((spotUsdc - SPOT_BRIDGE_RESERVE) * 100 + 1e-6);
+  return c > 0 ? BigInt(c) : 0n;
+};
 export const SLIPPAGE_BPS = 100; // 1% for market-like IOC orders
 export const MIN_NOTIONAL = 10; // Hyperliquid's minimum order value, USD
 export const MAX_LEVERAGE = 3; // below any HyperCore default leverage
