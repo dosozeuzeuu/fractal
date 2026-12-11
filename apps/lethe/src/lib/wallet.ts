@@ -112,12 +112,18 @@ export async function ensureChain(c: AppConfig): Promise<void> {
   throw new Error(advice);
 }
 
-const CHAIN_PARAMS: Record<number, { chainName: string; rpcUrls: string[]; blockExplorerUrls: string[] }> = {
-  1: { chainName: 'Ethereum', rpcUrls: ['https://eth.llamarpc.com'], blockExplorerUrls: ['https://etherscan.io'] },
-  10: { chainName: 'OP Mainnet', rpcUrls: ['https://mainnet.optimism.io'], blockExplorerUrls: ['https://optimistic.etherscan.io'] },
-  8453: { chainName: 'Base', rpcUrls: ['https://mainnet.base.org'], blockExplorerUrls: ['https://basescan.org'] },
-  42161: { chainName: 'Arbitrum One', rpcUrls: ['https://arb1.arbitrum.io/rpc'], blockExplorerUrls: ['https://arbiscan.io'] },
-  999: { chainName: 'HyperEVM', rpcUrls: ['https://rpc.hypurrscan.io', 'https://rpc.hyperliquid.xyz/evm'], blockExplorerUrls: ['https://hyperevmscan.io'] },
+type NativeCurrency = { name: string; symbol: string; decimals: number };
+const ETH_NATIVE: NativeCurrency = { name: 'Ether', symbol: 'ETH', decimals: 18 };
+export const CHAIN_PARAMS: Record<number, { chainName: string; rpcUrls: string[]; blockExplorerUrls: string[]; nativeCurrency: NativeCurrency }> = {
+  1: { chainName: 'Ethereum', rpcUrls: ['https://eth.llamarpc.com', 'https://ethereum-rpc.publicnode.com'], blockExplorerUrls: ['https://etherscan.io'], nativeCurrency: ETH_NATIVE },
+  10: { chainName: 'OP Mainnet', rpcUrls: ['https://mainnet.optimism.io'], blockExplorerUrls: ['https://optimistic.etherscan.io'], nativeCurrency: ETH_NATIVE },
+  130: { chainName: 'Unichain', rpcUrls: ['https://mainnet.unichain.org'], blockExplorerUrls: ['https://uniscan.xyz'], nativeCurrency: ETH_NATIVE },
+  137: { chainName: 'Polygon', rpcUrls: ['https://polygon-rpc.com', 'https://polygon-bor-rpc.publicnode.com'], blockExplorerUrls: ['https://polygonscan.com'], nativeCurrency: { name: 'POL', symbol: 'POL', decimals: 18 } },
+  8453: { chainName: 'Base', rpcUrls: ['https://mainnet.base.org'], blockExplorerUrls: ['https://basescan.org'], nativeCurrency: ETH_NATIVE },
+  42161: { chainName: 'Arbitrum One', rpcUrls: ['https://arb1.arbitrum.io/rpc'], blockExplorerUrls: ['https://arbiscan.io'], nativeCurrency: ETH_NATIVE },
+  43114: { chainName: 'Avalanche C-Chain', rpcUrls: ['https://api.avax.network/ext/bc/C/rpc'], blockExplorerUrls: ['https://snowtrace.io'], nativeCurrency: { name: 'Avalanche', symbol: 'AVAX', decimals: 18 } },
+  59144: { chainName: 'Linea', rpcUrls: ['https://rpc.linea.build'], blockExplorerUrls: ['https://lineascan.build'], nativeCurrency: ETH_NATIVE },
+  999: { chainName: 'HyperEVM', rpcUrls: ['https://rpc.hypurrscan.io', 'https://rpc.hyperliquid.xyz/evm'], blockExplorerUrls: ['https://hyperevmscan.io'], nativeCurrency: { name: 'Hype', symbol: 'HYPE', decimals: 18 } },
 };
 
 /**
@@ -128,6 +134,7 @@ export async function sendOnChain(
   c: AppConfig,
   from: `0x${string}`,
   tx: { chainId: number; to: `0x${string}`; data: `0x${string}`; value: bigint },
+  opts: { stay?: boolean } = {},
 ): Promise<`0x${string}`> {
   const eth = window.ethereum;
   if (!eth) throw new Error('No wallet found.');
@@ -137,7 +144,7 @@ export async function sendOnChain(
   } catch (e) {
     const p = CHAIN_PARAMS[tx.chainId];
     if (!p || (e as { code?: number }).code !== 4902) throw e;
-    await eth.request({ method: 'wallet_addEthereumChain', params: [{ chainId, nativeCurrency: { name: 'Hype', symbol: 'HYPE', decimals: 18 }, ...p }] });
+    await eth.request({ method: 'wallet_addEthereumChain', params: [{ chainId, ...p }] });
   }
   try {
     const current = Number(await eth.request({ method: 'eth_chainId' }));
@@ -147,6 +154,7 @@ export async function sendOnChain(
       params: [{ from, to: tx.to, data: tx.data, value: `0x${tx.value.toString(16)}` }],
     })) as `0x${string}`;
   } finally {
-    await ensureChain(c).catch(() => undefined);
+    // `stay` keeps the wallet on that chain for a follow-up transaction (an approval, then a deposit).
+    if (!opts.stay) await ensureChain(c).catch(() => undefined);
   }
 }
