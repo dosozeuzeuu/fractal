@@ -36,6 +36,17 @@ export interface RouteConfig {
   poolManager?: Address;
 }
 
+/** Private USDC bridge over Across (HyperEVM): AcrossTokenDepositHandler in, AcrossExitForwarder out. */
+export interface AcrossConfig {
+  spokePool: Address;
+  handler: Address;
+  forwarderFactory: Address;
+  /** Same-origin proxy for Across quotes and the relayed forward step */
+  apiUrl: string;
+  /** Most of a bridge-out Across may keep as its fee, in basis points (part of the forwarder's address) */
+  maxFeeBps: number;
+}
+
 /** Elysium's canonical bridge to HyperEVM (an Arbitrum Orbit bridge). */
 export interface OrbitConfig {
   /** OrbitBridgeAdapter on Elysium: private bridge out */
@@ -77,6 +88,8 @@ export interface AppConfig {
   routes?: Partial<Record<RouteKind, RouteConfig>>;
   /** Private bridge to and from the parent chain */
   orbit?: OrbitConfig;
+  /** Private USDC bridge to and from other chains over Across (HyperEVM only) */
+  across?: AcrossConfig;
   /** Lethe Wallet, the post-quantum wallet (absent until its contracts are deployed on this chain) */
   qwallet?: QWalletConfig;
   /** Network key in the app ('elysium' | 'hyperevm') */

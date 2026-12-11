@@ -11,6 +11,7 @@ import { connectWallet } from './lib/wallet';
 import { createClient, errorText, submitMode, tokenBy } from './lib/session';
 import { quote, routeData } from './lib/swap';
 import OrbitBridge from './OrbitBridge';
+import AcrossBridge from './AcrossBridge';
 import Perps from './Perps';
 
 type Tab = 'shield' | 'send' | 'swap' | 'withdraw' | 'link' | 'bridge' | 'perps';
@@ -330,7 +331,7 @@ export default function App() {
             </div>
 
             <div className="tabs" role="tablist" aria-label="Action">
-              {TABS.filter(([t]) => (t !== 'bridge' || config.orbit) && (t !== 'perps' || config.perps) && (t !== 'swap' || (config.swap && config.tokens.length > 1))).map(([t, label]) => (
+              {TABS.filter(([t]) => (t !== 'bridge' || config.orbit || config.across) && (t !== 'perps' || config.perps) && (t !== 'swap' || (config.swap && config.tokens.length > 1))).map(([t, label]) => (
                 <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setStatus(null); setNewLink(undefined); if (t === 'withdraw' && !to) setTo(client.address); }}>
                   {label}
                 </button>
@@ -339,6 +340,8 @@ export default function App() {
 
             {tab === 'bridge' && config.orbit ? (
               <OrbitBridge config={config} client={client} privateGas={privateGas} onDone={() => refresh()} />
+            ) : tab === 'bridge' && config.across ? (
+              <AcrossBridge config={config} client={client} privateGas={privateGas} onDone={() => refresh()} />
             ) : tab === 'perps' && config.perps ? (
               <Perps config={config} client={client} usdcBalance={balances.get(config.perps.usdc) ?? 0n} onDone={() => refresh()} />
             ) : (<>

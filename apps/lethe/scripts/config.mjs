@@ -35,6 +35,10 @@ if (net === 'hyperevm') {
     devVerifier: false, bundlerUrl: bundlerArg ?? '/api/bundler-hyperevm', bigBlocks: true, logsUrl: '/api/vault-logs',
     tokens: [{ address: ZERO, symbol: 'HYPE', decimals: 18 }, { address: d.usdc, symbol: 'USDC', decimals: 6 }],
     swapFeeBps: 30, autoList: false, dexscreener: '',
+    // Private USDC bridge over Across, once deploy-across.html has deployed its two contracts.
+    across: d.acrossHandler && d.acrossForwarderFactory
+      ? { spokePool: d.acrossSpokePool, handler: d.acrossHandler, forwarderFactory: d.acrossForwarderFactory, apiUrl: '/api/across', maxFeeBps: 100 }
+      : undefined,
     perps: {
       factory: d.perpFactory, accountImplementation: d.perpAccountImplementation, usdc: d.usdc,
       coreDepositWallet: d.coreDepositWallet, relayUrl: '/api/perps-relay', infoUrl: 'https://api.hyperliquid.xyz/info',
