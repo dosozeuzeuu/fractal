@@ -80,7 +80,42 @@ export async function connectWallet(c: AppConfig): Promise<WalletClient<Transpor
   )) as `0x${string}`[];
   if (!address) throw new Error('The wallet did not share an account.');
   await ensureChain(c);
-  return createWalletClient({ account: address, chain: chainOf(c), transport: custom(eth) });
+  return createWalletClient({ account: address, chain: chainOf(c), transport: custom(permitting(eth, c)) });
+}
+
+const NEEDS_ACCOUNT = new Set(['personal_sign', 'eth_signTypedData_v4', 'eth_sendTransaction']);
+
+/**
+ * MetaMask Mobile (8.18 and later) checks a signature or transaction against the accounts the site may
+ * use on the request's chain. On a network the site added itself (Elysium, HyperEVM) the account is
+ * often not on that list, and the request fails at once with -32602 "Invalid parameters: must provide
+ * an Ethereum address", with no prompt. When that happens, ask the wallet to let the site use the
+ * account on this network, then send the request once more.
+ */
+export function permitting(eth: EIP1193Provider, c: AppConfig): EIP1193Provider {
+  const request = (async (args: { method: string; params?: unknown }) => {
+    try {
+      return await eth.request(args as never);
+    } catch (e) {
+      if ((e as { code?: number }).code !== -32602 || !NEEDS_ACCOUNT.has(args.method)) throw e;
+      await allowOnChain(eth, c);
+      return eth.request(args as never);
+    }
+  }) as EIP1193Provider['request'];
+  return { request } as EIP1193Provider;
+}
+
+async function allowOnChain(eth: EIP1193Provider, c: AppConfig): Promise<void> {
+  const chainId = `0x${c.chainId.toString(16)}`;
+  const advice = `Your wallet didn’t answer. Open it, approve or reject any waiting request, then try again.`;
+  const ask = (permissions: Record<string, unknown>) =>
+    answered(eth.request({ method: 'wallet_requestPermissions', params: [permissions] } as never), advice, 120_000);
+  try {
+    await ask({ eth_accounts: {}, 'endowment:permitted-chains': { caveats: [{ type: 'restrictNetworkSwitching', value: [chainId] }] } });
+  } catch (e) {
+    if ((e as { code?: number }).code === 4001 || (e instanceof Error && e.message === advice)) throw e;
+    await ask({ eth_accounts: {} }); // a wallet that doesn't know the network permission
+  }
 }
 
 export async function ensureChain(c: AppConfig): Promise<void> {
