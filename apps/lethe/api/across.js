@@ -18,7 +18,7 @@ const ACROSS = 'https://app.across.to/api';
 const HYPEREVM = 999;
 const USDC = '0xb88339CB7199b77E23DB6E890353E22632Ba630f';
 // Filled in once deploy-across.html has deployed them (same addresses as contracts/deployments/999.json).
-const DEPLOYED = { handler: null, factory: null };
+const DEPLOYED = { handler: '0x28d33f8cF9A5aa311a0430cbEe2202777897A9a9', factory: '0x21192742995Df328268A7401876b89aC50d5AB39' };
 const addr = (env, fallback) => (env ? getAddress(env) : fallback ? getAddress(fallback) : null);
 const FACTORY = addr(process.env.ACROSS_FORWARDER_FACTORY, DEPLOYED.factory);
 const HANDLER = addr(process.env.ACROSS_DEPOSIT_HANDLER, DEPLOYED.handler);
