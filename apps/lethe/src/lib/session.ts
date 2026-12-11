@@ -238,6 +238,9 @@ export function errorText(e: unknown): string {
   const err = e as { shortMessage?: string; message?: string };
   const msg = err.shortMessage ?? err.message ?? String(e);
   if (/user rejected|denied/i.test(msg)) return 'You declined the request in your wallet.';
+  if (/Invalid parameters were provided to the RPC method|must provide (a permitted |an )?Ethereum address/i.test(msg)) {
+    return 'Your wallet refused to sign for this account on this network. In MetaMask Mobile this means the site isn’t allowed to use your account on the network Lethe added: in MetaMask, tap the site icon at the top of the browser, allow your account on Elysium and HyperEVM (or disconnect the site and connect again), then reload this page.';
+  }
   if (/insufficient private balance/i.test(msg)) return 'Your private balance is too low for this amount plus gas.';
   const gas = /private gas needs one ETH note of at least (\d+) wei \((split|short)\)/.exec(msg);
   if (gas) {
