@@ -19,5 +19,8 @@
   "admin": "0x43Dec03eb1c62063d75c37204B1ad0bbd8C80A0B",
   "team": "0x43Dec03eb1c62063d75c37204B1ad0bbd8C80A0B",
   "deployer": "0x7D044cF1407e7611f80109a50F69284b1996fDD0",
-  "startBlock": 53280508
+  "startBlock": 53280508,
+  "acrossSpokePool": "0x35E63eA3eb0fb7A3bc543C71FB66412e1F6B0E04",
+  "acrossHandler": "0x28d33f8cF9A5aa311a0430cbEe2202777897A9a9",
+  "acrossForwarderFactory": "0x21192742995Df328268A7401876b89aC50d5AB39"
 }
